@@ -302,9 +302,12 @@
     let asrQueue = [];
     let asrStream = null;
     let asrContext = null;
-    let asrProcessor = null;
+    let asrWorkletNode = null;
     let asrGain = null;
     let asrAnalyser = null;
+    let activeCaptureToken = 0;
+    let workletFlushSerial = 0;
+    const pendingWorkletFlushes = new Map();
     let asrSamples = new Float32Array(0);
     let asrHistory = new Float32Array(0);
     let sessionGeneration = 1;
@@ -429,15 +432,24 @@
           if (message.type === 'progress') {
             const data = message.data || {};
             if (data.status === 'progress' && data.total) {
-              setAsrStatus(`모델 다운로드 중… ${Math.round((data.loaded || 0) / data.total * 100)}%`);
+              const percent = Math.max(0, Math.min(100, Math.round((data.loaded || 0) / data.total * 100)));
+              const asset = String(data.file || data.name || '').split('/').pop();
+              const assetLabel = asset ? ` · ${asset}` : '';
+              $('loadAsr').textContent = `${selectedName} 다운로드 ${percent}%`;
+              setAsrStatus(`Whisper ${selectedName} 파일 다운로드 중${assetLabel}: ${percent}% (현재 파일 기준)`);
             } else if (data.status === 'initiate') {
-              setAsrStatus('모델 파일 다운로드를 시작했습니다…');
-            } else if (data.status === 'done' || data.status === 'ready') {
-              setAsrStatus('모델 구성 요소를 준비하는 중입니다…');
+              const asset = String(data.file || data.name || '').split('/').pop();
+              $('loadAsr').textContent = `${selectedName} 파일 준비 중…`;
+              setAsrStatus(`Whisper ${selectedName} 모델 파일을 준비하는 중입니다${asset ? ` · ${asset}` : ''}…`);
+            } else if (data.status === 'done') {
+              $('loadAsr').textContent = `${selectedName} 초기화 중…`;
+              setAsrStatus(`Whisper ${selectedName} 파일을 준비했습니다. 실행 엔진을 초기화하는 중입니다…`);
+            } else if (data.status === 'ready') {
+              setAsrStatus(`Whisper ${selectedName} 구성 요소를 준비하는 중입니다…`);
             }
           } else if (message.type === 'ready') {
             asrReady = true;
-            $('loadAsr').textContent = '모델 준비 완료';
+            $('loadAsr').textContent = `${selectedName} 준비 완료`;
             setAsrStatus(`Whisper ${selectedName} English 준비 완료. 회의 시작을 누르면 마이크를 연결합니다.`);
             updateControls();
           } else if (message.type === 'loadError') {
@@ -597,12 +609,86 @@
       asrHistory = new Float32Array(0);
     }
 
+    function createCaptureWorkletSource() {
+      return `
+        class MeetingCaptureProcessor extends AudioWorkletProcessor {
+          constructor(options) {
+            super();
+            this.chunkSize = options.processorOptions?.chunkSize || 4096;
+            this.buffer = new Float32Array(this.chunkSize);
+            this.offset = 0;
+            this.stopped = false;
+            this.port.onmessage = event => {
+              if (event.data?.type === 'flush') {
+                this.stopped = true;
+                this.flushChunk();
+                this.port.postMessage({ type: 'flushed', id: event.data.id });
+              }
+            };
+          }
+
+          flushChunk() {
+            if (!this.offset) return;
+            const chunk = this.buffer.slice(0, this.offset);
+            this.buffer = new Float32Array(this.chunkSize);
+            this.offset = 0;
+            this.port.postMessage({ type: 'audio', samples: chunk }, [chunk.buffer]);
+          }
+
+          process(inputs, outputs) {
+            const input = inputs[0]?.[0];
+            if (!this.stopped && input) {
+              let sourceOffset = 0;
+              while (sourceOffset < input.length) {
+                const count = Math.min(this.chunkSize - this.offset, input.length - sourceOffset);
+                this.buffer.set(input.subarray(sourceOffset, sourceOffset + count), this.offset);
+                this.offset += count;
+                sourceOffset += count;
+                if (this.offset === this.chunkSize) this.flushChunk();
+              }
+            }
+            for (const output of outputs) {
+              for (const channel of output) channel.fill(0);
+            }
+            return true;
+          }
+        }
+        registerProcessor('meeting-capture-processor', MeetingCaptureProcessor);
+      `;
+    }
+
+    function requestWorkletFlush(node) {
+      if (!node) return Promise.resolve();
+      const id = ++workletFlushSerial;
+      return new Promise(resolve => {
+        const timeout = window.setTimeout(() => {
+          pendingWorkletFlushes.delete(id);
+          resolve();
+        }, 750);
+        pendingWorkletFlushes.set(id, () => {
+          window.clearTimeout(timeout);
+          pendingWorkletFlushes.delete(id);
+          resolve();
+        });
+        try {
+          node.port.postMessage({ type: 'flush', id });
+        } catch (_) {
+          window.clearTimeout(timeout);
+          pendingWorkletFlushes.delete(id);
+          resolve();
+        }
+      });
+    }
+
     async function releaseCapture(flushTail) {
+      const worklet = asrWorkletNode;
+      if (asrStream) for (const track of asrStream.getTracks()) track.stop();
+      if (flushTail && worklet) await requestWorkletFlush(worklet);
       if (flushTail) flushAsrTail();
-      if (asrProcessor) {
-        asrProcessor.onaudioprocess = null;
-        try { asrProcessor.disconnect(); } catch (_) {}
-        asrProcessor = null;
+      if (worklet) {
+        worklet.port.onmessage = null;
+        try { worklet.disconnect(); } catch (_) {}
+        if (asrWorkletNode === worklet) asrWorkletNode = null;
       }
       if (asrAnalyser) {
         try { asrAnalyser.disconnect(); } catch (_) {}
@@ -613,7 +699,6 @@
         asrGain = null;
       }
       if (asrStream) {
-        for (const track of asrStream.getTracks()) track.stop();
         asrStream = null;
       }
       if (asrContext) {
@@ -621,6 +706,7 @@
         asrContext = null;
         try { await context.close(); } catch (_) {}
       }
+      activeCaptureToken = 0;
       $('micLevel').style.width = '0';
     }
 
@@ -647,27 +733,56 @@
           try { await context.close(); } catch (_) {}
           return false;
         }
+
+        if (!context.audioWorklet || typeof AudioWorkletNode === 'undefined') {
+          throw new Error('이 브라우저에서 AudioWorklet을 사용할 수 없습니다. 최신 iOS Safari와 HTTPS 주소를 확인해 주세요.');
+        }
+        let moduleUrl = URL.createObjectURL(new Blob([createCaptureWorkletSource()], { type: 'text/javascript' }));
+        try {
+          await context.audioWorklet.addModule(moduleUrl);
+        } finally {
+          URL.revokeObjectURL(moduleUrl);
+          moduleUrl = null;
+        }
+        if (attemptToken !== captureAttempt || meetingState !== 'starting') {
+          stream.getTracks().forEach(track => track.stop());
+          try { await context.close(); } catch (_) {}
+          return false;
+        }
+
+        const source = context.createMediaStreamSource(stream);
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        const worklet = new AudioWorkletNode(context, 'meeting-capture-processor', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          channelCount: 1,
+          channelCountMode: 'explicit',
+          processorOptions: { chunkSize: 4096 }
+        });
+        const gain = context.createGain();
+        gain.gain.value = 0;
+
         asrStream = stream;
         asrContext = context;
-        const source = context.createMediaStreamSource(stream);
-        asrAnalyser = context.createAnalyser();
-        asrAnalyser.fftSize = 512;
-        source.connect(asrAnalyser);
-        asrProcessor = context.createScriptProcessor(4096, 1, 1);
-        asrGain = context.createGain();
-        asrGain.gain.value = 0;
-        asrProcessor.onaudioprocess = event => {
-          if (meetingState !== 'running' || !asrContext || attemptToken !== captureAttempt) return;
-          const channel = event.inputBuffer.getChannelData(0);
-          let energy = 0;
-          for (let i = 0; i < channel.length; i += 4) energy += channel[i] * channel[i];
-          const rms = Math.sqrt(energy / Math.max(1, Math.ceil(channel.length / 4)));
-          $('micLevel').style.width = `${Math.min(100, Math.round(rms * 360))}%`;
-          addAudioBlock(new Float32Array(channel));
+        asrAnalyser = analyser;
+        asrWorkletNode = worklet;
+        asrGain = gain;
+        activeCaptureToken = attemptToken;
+        worklet.port.onmessage = event => {
+          const message = event.data || {};
+          if (message.type === 'audio' && activeCaptureToken === attemptToken && asrContext === context) {
+            addAudioBlock(message.samples);
+          } else if (message.type === 'flushed') {
+            const resolve = pendingWorkletFlushes.get(message.id);
+            if (resolve) resolve();
+          }
         };
-        source.connect(asrProcessor);
-        asrProcessor.connect(asrGain);
-        asrGain.connect(context.destination);
+        source.connect(analyser);
+        source.connect(worklet);
+        worklet.connect(gain);
+        gain.connect(context.destination);
         asrSamples = new Float32Array(0);
         asrHistory = new Float32Array(0);
         meetingState = 'running';
@@ -675,8 +790,29 @@
         $('micStatus').textContent = '마이크 연결됨 · 음성은 기기 안에서 처리됩니다.';
         return true;
       } catch (error) {
-        if (stream && stream !== asrStream) stream.getTracks().forEach(track => track.stop());
-        if (context && context !== asrContext) { try { await context.close(); } catch (_) {} }
+        if (asrWorkletNode && asrStream === stream) {
+          asrWorkletNode.port.onmessage = null;
+          try { asrWorkletNode.disconnect(); } catch (_) {}
+          asrWorkletNode = null;
+        }
+        if (asrAnalyser && asrStream === stream) {
+          try { asrAnalyser.disconnect(); } catch (_) {}
+          asrAnalyser = null;
+        }
+        if (asrGain && asrStream === stream) {
+          try { asrGain.disconnect(); } catch (_) {}
+          asrGain = null;
+        }
+        if (stream) {
+          for (const track of stream.getTracks()) track.stop();
+          if (asrStream === stream) asrStream = null;
+        }
+        if (context) {
+          if (asrContext === context) asrContext = null;
+          try { await context.close(); } catch (_) {}
+        }
+        if (activeCaptureToken === attemptToken) activeCaptureToken = 0;
+        $('micLevel').style.width = '0';
         throw error;
       }
     }
@@ -932,7 +1068,13 @@
     }
 
     window.addEventListener('pagehide', () => {
-      if (asrProcessor) asrProcessor.onaudioprocess = null;
+      captureAttempt++;
+      if (meetingState === 'starting' || meetingState === 'running' || meetingState === 'paused') meetingState = 'ended';
+      if (asrWorkletNode) {
+        asrWorkletNode.port.onmessage = null;
+        try { asrWorkletNode.disconnect(); } catch (_) {}
+        asrWorkletNode = null;
+      }
       if (asrStream) for (const track of asrStream.getTracks()) track.stop();
       if (asrContext) asrContext.close().catch(() => {});
       if (asrWorker) asrWorker.terminate();

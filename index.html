@@ -123,6 +123,10 @@
     }
     .controls { display: flex; gap: 8px; }
     .controls + .controls { margin-top: 8px; }
+    .model-controls { align-items: stretch; }
+    .model-picker { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+    .model-picker select { width: 100%; min-width: 0; height: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #0b1627; color: var(--text); font-size: 12px; }
+    .model-controls button { flex: 1 1 0; }
     .controls button {
       flex: 1 1 0;
       min-width: 0;
@@ -244,10 +248,17 @@
   </main>
 
   <footer>
-    <div class="controls">
-      <button id="loadAsr" class="primary" type="button">① Whisper 모델 불러오기</button>
+    <div class="controls model-controls">
+      <label class="model-picker" for="modelSelect">음성인식 모델
+        <select id="modelSelect">
+          <option value="Xenova/whisper-tiny.en">Tiny · 가장 가벼움 / 빠른 비교용</option>
+          <option value="Xenova/whisper-base.en">Base · 중간 크기</option>
+          <option value="Xenova/whisper-small.en">Small · 가장 무거움 / 정확도 비교용</option>
+        </select>
+      </label>
+      <button id="loadAsr" class="primary" type="button">① 선택한 모델 불러오기</button>
     </div>
-    <div class="hint" id="asrStatus" aria-live="polite">처음 불러올 때 실행 코드와 모델 파일을 인터넷에서 다운로드합니다. 음성은 이 브라우저 안에서 인식하며 회의 음성을 서버로 전송하지 않습니다.</div>
+    <div class="hint" id="asrStatus" aria-live="polite">Tiny / Base / Small 중 모델을 선택한 뒤 불러오세요. 처음 실행 시 코드와 모델 파일을 인터넷에서 다운로드합니다. 음성은 이 브라우저 안에서 인식하며 앱에서 회의 음성을 서버로 전송하지 않습니다.</div>
     <div class="meter" aria-label="마이크 입력 레벨"><div id="micLevel"></div></div>
     <div class="hint" id="micStatus" aria-live="polite">모델을 준비한 뒤 회의 시작을 누르면 마이크 권한을 요청합니다.</div>
     <div class="controls">
@@ -283,6 +294,7 @@
 
     let rows = [];
     let meetingState = 'idle';
+    let captureAttempt = 0;
     let asrWorker = null;
     let workerUrl = null;
     let asrReady = false;
@@ -347,11 +359,12 @@
 
     function updateControls() {
       $('loadAsr').disabled = Boolean(asrWorker) || asrReady;
+      $('modelSelect').disabled = Boolean(asrWorker) || asrReady;
       $('start').disabled = !asrReady || meetingState !== 'idle';
       $('pause').disabled = meetingState !== 'running' && meetingState !== 'paused';
       $('pause').textContent = meetingState === 'paused' ? '다시 시작' : '일시정지';
-      $('end').disabled = meetingState !== 'running' && meetingState !== 'paused';
-      $('clear').disabled = meetingState === 'running';
+      $('end').disabled = meetingState !== 'running' && meetingState !== 'paused' && meetingState !== 'starting';
+      $('clear').disabled = meetingState === 'running' || meetingState === 'starting';
     }
 
     function makeAsrWorker() {
@@ -362,10 +375,10 @@
         env.backends.onnx.wasm.numThreads = 1;
         let transcriber = null;
         self.onmessage = async event => {
-          const { type, audio, id } = event.data;
+          const { type, audio, id, modelId } = event.data;
           if (type === 'load') {
             try {
-              transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
+              transcriber = await pipeline('automatic-speech-recognition', modelId, {
                 device: 'wasm',
                 dtype: 'q8',
                 progress_callback: data => self.postMessage({ type: 'progress', data })
@@ -397,14 +410,18 @@
       asrQueue = [];
       if (workerUrl) URL.revokeObjectURL(workerUrl);
       workerUrl = null;
-      $('loadAsr').textContent = '① Whisper 모델 불러오기';
+      $('loadAsr').textContent = '① 선택한 모델 불러오기';
+      $('modelSelect').disabled = false;
       updateControls();
     }
 
     $('loadAsr').addEventListener('click', () => {
       if (asrWorker || asrReady) return;
       $('loadAsr').disabled = true;
-      setAsrStatus('Whisper 실행 코드와 모델을 불러오는 중입니다…');
+      const selectedModel = $('modelSelect').value;
+      const selectedName = selectedModel.split('/').pop().replace('whisper-', '').replace('.en', '').toUpperCase();
+      $('loadAsr').textContent = `${selectedName} 불러오는 중…`;
+      setAsrStatus(`Whisper ${selectedName} 실행 코드와 모델을 불러오는 중입니다…`);
       try {
         asrWorker = makeAsrWorker();
         asrWorker.onmessage = event => {
@@ -421,7 +438,7 @@
           } else if (message.type === 'ready') {
             asrReady = true;
             $('loadAsr').textContent = '모델 준비 완료';
-            setAsrStatus('Whisper Tiny English 준비 완료. 회의 시작을 누르면 마이크를 연결합니다.');
+            setAsrStatus(`Whisper ${selectedName} English 준비 완료. 회의 시작을 누르면 마이크를 연결합니다.`);
             updateControls();
           } else if (message.type === 'loadError') {
             const reason = message.message || '알 수 없는 오류';
@@ -454,7 +471,7 @@
           $('micStatus').textContent = '마이크가 꺼졌습니다. 모델을 다시 불러와 시도해 주세요.';
           setAsrStatus(`모델 실행 오류: ${reason} 다시 불러올 수 있습니다.`);
         };
-        asrWorker.postMessage({ type: 'load' });
+        asrWorker.postMessage({ type: 'load', modelId: selectedModel });
         updateControls();
       } catch (error) {
         disposeWorker();
@@ -607,26 +624,40 @@
       $('micLevel').style.width = '0';
     }
 
-    async function startCapture() {
+    async function startCapture(attemptToken) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저에서는 마이크를 사용할 수 없습니다. HTTPS 주소인지 확인해 주세요.');
+      let stream = null;
+      let context = null;
       try {
-        asrStream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false
         });
+        // 권한 팝업이 열린 동안 회의 종료/초기화가 눌렸다면 늦게 도착한 스트림을 즉시 폐기합니다.
+        if (attemptToken !== captureAttempt || meetingState !== 'starting') {
+          stream.getTracks().forEach(track => track.stop());
+          return false;
+        }
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) throw new Error('이 브라우저에서는 오디오 처리를 사용할 수 없습니다.');
-        asrContext = new AudioContextClass();
-        await asrContext.resume();
-        const source = asrContext.createMediaStreamSource(asrStream);
-        asrAnalyser = asrContext.createAnalyser();
+        context = new AudioContextClass();
+        await context.resume();
+        if (attemptToken !== captureAttempt || meetingState !== 'starting') {
+          stream.getTracks().forEach(track => track.stop());
+          try { await context.close(); } catch (_) {}
+          return false;
+        }
+        asrStream = stream;
+        asrContext = context;
+        const source = context.createMediaStreamSource(stream);
+        asrAnalyser = context.createAnalyser();
         asrAnalyser.fftSize = 512;
         source.connect(asrAnalyser);
-        asrProcessor = asrContext.createScriptProcessor(4096, 1, 1);
-        asrGain = asrContext.createGain();
+        asrProcessor = context.createScriptProcessor(4096, 1, 1);
+        asrGain = context.createGain();
         asrGain.gain.value = 0;
         asrProcessor.onaudioprocess = event => {
-          if (meetingState !== 'running' || !asrContext) return;
+          if (meetingState !== 'running' || !asrContext || attemptToken !== captureAttempt) return;
           const channel = event.inputBuffer.getChannelData(0);
           let energy = 0;
           for (let i = 0; i < channel.length; i += 4) energy += channel[i] * channel[i];
@@ -636,12 +667,16 @@
         };
         source.connect(asrProcessor);
         asrProcessor.connect(asrGain);
-        asrGain.connect(asrContext.destination);
+        asrGain.connect(context.destination);
         asrSamples = new Float32Array(0);
         asrHistory = new Float32Array(0);
+        meetingState = 'running';
+        updateControls();
         $('micStatus').textContent = '마이크 연결됨 · 음성은 기기 안에서 처리됩니다.';
+        return true;
       } catch (error) {
-        await releaseCapture(false);
+        if (stream && stream !== asrStream) stream.getTracks().forEach(track => track.stop());
+        if (context && context !== asrContext) { try { await context.close(); } catch (_) {} }
         throw error;
       }
     }
@@ -649,17 +684,22 @@
     $('start').addEventListener('click', async () => {
       if (!asrReady || meetingState !== 'idle') return;
       sessionGeneration++;
+      const attemptToken = ++captureAttempt;
       lastAsrText = '';
       lastAcceptedAt = 0;
       skippedWindows = 0;
       asrQueue = [];
-      meetingState = 'running';
+      meetingState = 'starting';
       updateControls();
-      setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
+      setStatus('마이크 권한 확인 중…');
+      $('micStatus').textContent = '브라우저의 마이크 권한 요청을 기다리는 중입니다.';
       try {
-        await startCapture();
+        const started = await startCapture(attemptToken);
+        if (!started) return;
+        setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
         setAsrStatus('음성 수집 중… 6초 분석 구간을 약 2초 겹쳐 4초마다 처리합니다.');
       } catch (error) {
+        if (attemptToken !== captureAttempt) return;
         meetingState = 'idle';
         updateControls();
         setStatus('회의 시작 전 · 마이크 연결 실패');
@@ -670,19 +710,23 @@
     $('pause').addEventListener('click', async () => {
       if (meetingState === 'running') {
         meetingState = 'paused';
+        captureAttempt++;
         updateControls();
         await releaseCapture(true);
         setStatus('일시정지 · 마이크 연결 해제됨');
         $('micStatus').textContent = '일시정지 중에는 마이크를 끕니다. 다시 시작하면 마이크 권한을 재사용합니다.';
         processAsrQueue();
       } else if (meetingState === 'paused') {
-        meetingState = 'running';
+        const attemptToken = ++captureAttempt;
+        meetingState = 'starting';
         updateControls();
         try {
-          await startCapture();
+          const started = await startCapture(attemptToken);
+          if (!started) return;
           setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
           setAsrStatus('음성 수집을 다시 시작했습니다.');
         } catch (error) {
+          if (attemptToken !== captureAttempt) return;
           meetingState = 'paused';
           updateControls();
           setStatus('일시정지 · 마이크 연결 실패');
@@ -692,7 +736,8 @@
     });
 
     $('end').addEventListener('click', async () => {
-      if (meetingState !== 'running' && meetingState !== 'paused') return;
+      if (meetingState !== 'running' && meetingState !== 'paused' && meetingState !== 'starting') return;
+      captureAttempt++;
       meetingState = 'ended';
       updateControls();
       await releaseCapture(true);
@@ -782,10 +827,11 @@
     });
 
     $('clear').addEventListener('click', async () => {
-      const message = meetingState === 'paused'
-        ? '현재 자막과 대기 중인 음성 분석을 지울까요?'
+      const message = meetingState === 'paused' || meetingState === 'starting'
+        ? '현재 자막과 진행 중인 음성 분석을 지울까요?'
         : '현재 화면의 회의 자막을 지울까요?';
       if (!confirm(message)) return;
+      captureAttempt++;
       meetingState = 'idle';
       await releaseCapture(false);
       sessionGeneration++;

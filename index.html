@@ -295,6 +295,8 @@
     let rows = [];
     let meetingState = 'idle';
     let captureAttempt = 0;
+    let captureTransition = false;
+    let micMeterFrame = 0;
     let asrWorker = null;
     let workerUrl = null;
     let asrReady = false;
@@ -363,11 +365,11 @@
     function updateControls() {
       $('loadAsr').disabled = Boolean(asrWorker) || asrReady;
       $('modelSelect').disabled = Boolean(asrWorker) || asrReady;
-      $('start').disabled = !asrReady || meetingState !== 'idle';
-      $('pause').disabled = meetingState !== 'running' && meetingState !== 'paused';
+      $('start').disabled = !asrReady || meetingState !== 'idle' || captureTransition;
+      $('pause').disabled = captureTransition || (meetingState !== 'running' && meetingState !== 'paused');
       $('pause').textContent = meetingState === 'paused' ? '다시 시작' : '일시정지';
-      $('end').disabled = meetingState !== 'running' && meetingState !== 'paused' && meetingState !== 'starting';
-      $('clear').disabled = meetingState === 'running' || meetingState === 'starting';
+      $('end').disabled = captureTransition || (meetingState !== 'running' && meetingState !== 'paused' && meetingState !== 'starting');
+      $('clear').disabled = captureTransition || meetingState === 'running' || meetingState === 'starting';
     }
 
     function makeAsrWorker() {
@@ -680,34 +682,60 @@
       });
     }
 
+    function stopMicMeter() {
+      if (micMeterFrame) cancelAnimationFrame(micMeterFrame);
+      micMeterFrame = 0;
+      $('micLevel').style.width = '0%';
+    }
+
+    function startMicMeter(analyser, attemptToken) {
+      stopMicMeter();
+      const samples = new Float32Array(analyser.fftSize);
+      const update = () => {
+        if (activeCaptureToken !== attemptToken || meetingState !== 'running' || asrAnalyser !== analyser) {
+          stopMicMeter();
+          return;
+        }
+        analyser.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+        const rms = Math.sqrt(sum / samples.length);
+        // 말소리 크기에 따라 부드럽게 움직이도록 로그가 아닌 완만한 스케일을 사용합니다.
+        const level = Math.max(0, Math.min(100, Math.round(rms * 420)));
+        $('micLevel').style.width = `${level}%`;
+        micMeterFrame = requestAnimationFrame(update);
+      };
+      micMeterFrame = requestAnimationFrame(update);
+    }
+
     async function releaseCapture(flushTail) {
+      // await 전에 현재 세션의 리소스를 지역 변수로 분리해 둡니다.
+      // 이후 재개된 새 세션의 전역 리소스를 이전 정리 작업이 닫지 않도록 합니다.
       const worklet = asrWorkletNode;
-      if (asrStream) for (const track of asrStream.getTracks()) track.stop();
+      const analyser = asrAnalyser;
+      const gain = asrGain;
+      const stream = asrStream;
+      const context = asrContext;
+      stopMicMeter();
+      asrWorkletNode = null;
+      asrAnalyser = null;
+      asrGain = null;
+      asrStream = null;
+      if (stream) for (const track of stream.getTracks()) track.stop();
       if (flushTail && worklet) await requestWorkletFlush(worklet);
       if (flushTail) flushAsrTail();
       if (worklet) {
         worklet.port.onmessage = null;
         try { worklet.disconnect(); } catch (_) {}
-        if (asrWorkletNode === worklet) asrWorkletNode = null;
       }
-      if (asrAnalyser) {
-        try { asrAnalyser.disconnect(); } catch (_) {}
-        asrAnalyser = null;
-      }
-      if (asrGain) {
-        try { asrGain.disconnect(); } catch (_) {}
-        asrGain = null;
-      }
-      if (asrStream) {
-        asrStream = null;
-      }
-      if (asrContext) {
-        const context = asrContext;
-        asrContext = null;
+      if (analyser) { try { analyser.disconnect(); } catch (_) {} }
+      if (gain) { try { gain.disconnect(); } catch (_) {} }
+      if (context) {
+        if (asrContext === context) asrContext = null;
         try { await context.close(); } catch (_) {}
       }
-      activeCaptureToken = 0;
-      $('micLevel').style.width = '0';
+      if (activeCaptureToken && activeCaptureToken === captureAttempt) activeCaptureToken = 0;
+      $('micLevel').style.width = '0%';
     }
 
     async function startCapture(attemptToken) {
@@ -752,7 +780,8 @@
 
         const source = context.createMediaStreamSource(stream);
         const analyser = context.createAnalyser();
-        analyser.fftSize = 512;
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.75;
         const worklet = new AudioWorkletNode(context, 'meeting-capture-processor', {
           numberOfInputs: 1,
           numberOfOutputs: 1,
@@ -788,6 +817,7 @@
         meetingState = 'running';
         updateControls();
         $('micStatus').textContent = '마이크 연결됨 · 음성은 기기 안에서 처리됩니다.';
+        startMicMeter(analyser, attemptToken);
         return true;
       } catch (error) {
         if (asrWorkletNode && asrStream === stream) {
@@ -818,7 +848,7 @@
     }
 
     $('start').addEventListener('click', async () => {
-      if (!asrReady || meetingState !== 'idle') return;
+      if (!asrReady || meetingState !== 'idle' || captureTransition) return;
       sessionGeneration++;
       const attemptToken = ++captureAttempt;
       lastAsrText = '';
@@ -844,15 +874,23 @@
     });
 
     $('pause').addEventListener('click', async () => {
+      if (captureTransition) return;
       if (meetingState === 'running') {
+        captureTransition = true;
         meetingState = 'paused';
         captureAttempt++;
         updateControls();
-        await releaseCapture(true);
-        setStatus('일시정지 · 마이크 연결 해제됨');
-        $('micStatus').textContent = '일시정지 중에는 마이크를 끕니다. 다시 시작하면 마이크 권한을 재사용합니다.';
+        try {
+          await releaseCapture(true);
+          setStatus('일시정지 · 마이크 연결 해제됨');
+          $('micStatus').textContent = '일시정지 중에는 마이크를 끕니다. 다시 시작하면 마이크 권한을 재사용합니다.';
+        } finally {
+          captureTransition = false;
+          updateControls();
+        }
         processAsrQueue();
       } else if (meetingState === 'paused') {
+        captureTransition = true;
         const attemptToken = ++captureAttempt;
         meetingState = 'starting';
         updateControls();
@@ -864,21 +902,30 @@
         } catch (error) {
           if (attemptToken !== captureAttempt) return;
           meetingState = 'paused';
-          updateControls();
           setStatus('일시정지 · 마이크 연결 실패');
           $('micStatus').textContent = error.message || '마이크 연결에 실패했습니다.';
+        } finally {
+          captureTransition = false;
+          updateControls();
         }
       }
     });
 
     $('end').addEventListener('click', async () => {
       if (meetingState !== 'running' && meetingState !== 'paused' && meetingState !== 'starting') return;
+      if (captureTransition) return;
+      captureTransition = true;
       captureAttempt++;
       meetingState = 'ended';
       updateControls();
-      await releaseCapture(true);
-      setStatus('회의 종료 · 자막은 이 화면에만 유지됩니다');
-      $('micStatus').textContent = '마이크가 꺼졌습니다. 파일 저장을 선택한 경우에만 회의 기록을 내보냅니다.';
+      try {
+        await releaseCapture(true);
+        setStatus('회의 종료 · 자막은 이 화면에만 유지됩니다');
+        $('micStatus').textContent = '마이크가 꺼졌습니다. 파일 저장을 선택한 경우에만 회의 기록을 내보냅니다.';
+      } finally {
+        captureTransition = false;
+        updateControls();
+      }
       processAsrQueue();
     });
 
@@ -963,13 +1010,17 @@
     });
 
     $('clear').addEventListener('click', async () => {
+      if (captureTransition) return;
       const message = meetingState === 'paused' || meetingState === 'starting'
         ? '현재 자막과 진행 중인 음성 분석을 지울까요?'
         : '현재 화면의 회의 자막을 지울까요?';
       if (!confirm(message)) return;
+      captureTransition = true;
       captureAttempt++;
       meetingState = 'idle';
+      updateControls();
       await releaseCapture(false);
+      captureTransition = false;
       sessionGeneration++;
       asrQueue = [];
       rows = [];
@@ -1069,6 +1120,7 @@
 
     window.addEventListener('pagehide', () => {
       captureAttempt++;
+      stopMicMeter();
       if (meetingState === 'starting' || meetingState === 'running' || meetingState === 'paused') meetingState = 'ended';
       if (asrWorkletNode) {
         asrWorkletNode.port.onmessage = null;

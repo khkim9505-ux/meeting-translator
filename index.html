@@ -106,7 +106,7 @@ $('stopMic').onclick=()=>{if(micFrame)cancelAnimationFrame(micFrame);micFrame=nu
 // transferred only to a local Web Worker in this page; no audio API/server is called.
 let asrWorker=null,asrReady=false,asrRunning=false,asrStream=null,asrContext=null,asrProcessor=null,asrGain=null;
 let asrSamples=[],asrSampleCount=0,asrBusy=false,asrQueue=[],asrStartTime=0;
-const ASR_RATE=16000, ASR_WINDOW_SECONDS=8;
+const ASR_RATE=16000, ASR_WINDOW_SECONDS=6;
 function setAsrStatus(s){$('asrStatus').textContent=s;}
 function makeAsrWorker(){
  const source=`
@@ -127,7 +127,7 @@ function makeAsrWorker(){
      } catch(e){ self.postMessage({type:'error', message:String(e?.message||e)}); }
    } else if(type==='transcribe' && transcriber){
      try {
-       const result = await transcriber(audio, { language:'english', task:'transcribe' });
+       const result = await transcriber(audio);
        self.postMessage({type:'result', id, text:(result.text||'').trim()});
      } catch(e){ self.postMessage({type:'error', message:String(e?.message||e), id}); }
    }
@@ -201,7 +201,7 @@ $('startAsr').onclick=async()=>{
    source.connect(asrProcessor);asrProcessor.connect(asrGain);asrGain.connect(asrContext.destination);
    asrSamples=[];asrSampleCount=0;asrQueue=[];asrRunning=true;asrStartTime=Date.now();
    $('startAsr').disabled=true;$('stopAsr').disabled=false;$('loadAsr').disabled=true;
-   setAsrStatus('영어 음성인식 중… 약 8초 단위로 인식 결과가 추가됩니다. 화면을 켜 둔 채 사용하세요.');
+   setAsrStatus('영어 음성인식 중… 약 6초 단위로 인식 결과가 추가됩니다. 화면을 켜 둔 채 사용하세요.');
  }catch(e){setAsrStatus('마이크를 시작할 수 없습니다: '+e.message);}
 };
 $('stopAsr').onclick=async()=>{

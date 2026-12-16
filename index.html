@@ -54,7 +54,18 @@ footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px
 const $=id=>document.getElementById(id);let rows=[],startedAt=null,timer=null,active=false,micStream=null,audioContext=null,analyser=null,micFrame=null;
 function now(){return new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}function stamp(){return new Date().toISOString()}
 function speakerLabel(id){return id||'speaker-1';}
-function render(){for(const [id,key] of [['english','en'],['korean','ko']]){const box=$(id);box.innerHTML='';if(!rows.length){box.innerHTML=`<div class="placeholder">${key==='en'?'영어 원문이':'한국어 번역이'} 여기에 누적됩니다.</div>`;continue;}rows.forEach(r=>{const d=document.createElement('div');d.className='entry'+(r.contextRevised?' revised':'');const sp=speakerLabel(r.speaker);const num=sp.replace('speaker-','');d.innerHTML=`<div class="entry-head"><span class="speaker-chip ${sp}">화자 ${num}</span><span class="time">${r.time}</span>${r.contextRevised?'<span class="revision-badge">문맥 보정됨</span>':''}</div><div class="sentence"></div>${r.contextRevised&&key==='ko'?'<div class="revision-note">앞뒤 문맥을 반영해 번역이 자동으로 수정되었습니다.</div>':''}`;d.querySelector('.sentence').textContent=r[key]||'번역 대기 중';box.appendChild(d)});box.scrollTop=box.scrollHeight;}}
+function render(){
+ for(const [id,key] of [['english','en'],['korean','ko']]){
+  const box=$(id);box.innerHTML='';
+  const visibleRows=key==='ko'?rows.filter(r=>r.ko&&r.ko!=='번역 엔진 연결 예정'&&r.ko!=='번역 대기 중'):rows;
+  if(!visibleRows.length){
+   const msg=key==='en'?'영어 원문이 여기에 누적됩니다.':(rows.length?'한국어 번역 엔진 연결 전입니다. 현재는 영어 원문만 인식하고 있습니다.':'한국어 번역이 여기에 누적됩니다.');
+   box.innerHTML=`<div class="placeholder">${msg}</div>`;continue;
+  }
+  visibleRows.forEach(r=>{const d=document.createElement('div');d.className='entry'+(r.contextRevised?' revised':'');const sp=speakerLabel(r.speaker);const num=sp.replace('speaker-','');d.innerHTML=`<div class="entry-head"><span class="speaker-chip ${sp}">화자 ${num}</span><span class="time">${r.time}</span>${r.contextRevised?'<span class="revision-badge">문맥 보정됨</span>':''}</div><div class="sentence"></div>${r.contextRevised&&key==='ko'?'<div class="revision-note">앞뒤 문맥을 반영해 번역이 자동으로 수정되었습니다.</div>':''}`;d.querySelector('.sentence').textContent=r[key]||'';box.appendChild(d)});
+  box.scrollTop=box.scrollHeight;
+ }
+}
 
 // Future local context engine hook: call this when later utterances change the interpretation of an earlier sentence.
 // No manual editing is exposed during meetings. The revised row is highlighted and the revision is saved locally.
@@ -112,7 +123,7 @@ $('stopMic').onclick=()=>{if(micFrame)cancelAnimationFrame(micFrame);micFrame=nu
 // Model/runtime files are downloaded to the browser and cached. Microphone samples are
 // transferred only to a local Web Worker in this page; no audio API/server is called.
 let asrWorker=null,asrReady=false,asrRunning=false,asrStream=null,asrContext=null,asrProcessor=null,asrGain=null;
-let asrSamples=new Float32Array(0),asrHistory=new Float32Array(0),asrBusy=false,asrQueue=[],asrStartTime=0,lastAsrText='';
+let asrSamples=new Float32Array(0),asrHistory=new Float32Array(0),asrBusy=false,asrQueue=[],asrStartTime=0,lastAsrText='',lastAcceptedAt=0;
 const ASR_RATE=16000, ASR_WINDOW_SECONDS=6, ASR_HOP_SECONDS=4, ASR_OVERLAP_SECONDS=2;
 function setAsrStatus(s){$('asrStatus').textContent=s;}
 function makeAsrWorker(){
@@ -159,11 +170,11 @@ $('loadAsr').onclick=()=>{
      if(m.type==='ready'){asrReady=true;$('startAsr').disabled=false;$('loadAsr').textContent='모델 준비 완료';setAsrStatus('Whisper Tiny English 준비 완료. 이제 영어 인식을 시작할 수 있습니다.');}
      if(m.type==='result'){
        asrBusy=false;
-       const raw=(m.text||'').replace(/\s+/g,' ').trim();
+       const raw=cleanASRText(m.text||'');
        const text=removeChunkOverlap(lastAsrText,raw);
-       if(text && text.length>1){
+       if(text && isUsefulUtterance(text)){
          const row={time:now(),speaker:'speaker-1',en:text,ko:'번역 엔진 연결 예정',contextRevised:false};
-         rows.push(row);lastAsrText=(lastAsrText+' '+text).trim().split(/\s+/).slice(-24).join(' ');render();persist();
+         rows.push(row);lastAsrText=(lastAsrText+' '+text).trim().split(/\s+/).slice(-40).join(' ');lastAcceptedAt=Date.now();render();persist();
        }
        processAsrQueue();
      }
@@ -185,15 +196,47 @@ function processAsrQueue(){
  asrWorker.postMessage({type:'transcribe',audio},[audio.buffer]);
 }
 function concatFloat(a,b){const out=new Float32Array(a.length+b.length);out.set(a,0);out.set(b,a.length);return out;}
-function removeChunkOverlap(previous,current){
- const a=(previous||'').toLowerCase().replace(/[^a-z0-9']+/g,' ').trim().split(/\s+/).filter(Boolean);
- const b=(current||'').trim().split(/\s+/).filter(Boolean);
- if(!a.length||!b.length)return (current||'').trim();
- const max=Math.min(10,a.length,b.length);let overlap=0;
- for(let n=max;n>=1;n--){const tail=a.slice(-n).join(' ');const head=b.slice(0,n).join(' ').toLowerCase().replace(/[^a-z0-9']+/g,' ').trim();if(tail===head){overlap=n;break;}}
- return b.slice(overlap).join(' ').trim();
+function cleanASRText(value){
+ let text=String(value||'').replace(/\s+/g,' ').trim();
+ if(!text)return '';
+ // Whisper may hallucinate these labels during silence or microphone gaps.
+ if(/^\[\s*(blank[_ ]audio|pause|silence|music|noise|inaudible|no speech)\s*\]$/i.test(text))return '';
+ text=text.replace(/^>+\s*/,'').replace(/\s*>+$/,'').trim();
+ if(!/[a-z]/i.test(text))return '';
+ return text;
 }
-function queueAsrWindow(samples){if(!samples.length)return;const audio=resampleTo16k(samples,asrContext.sampleRate);asrQueue.push(audio);processAsrQueue();}
+function isUsefulUtterance(text){
+ const tokens=text.toLowerCase().replace(/[^a-z0-9']+/g,' ').trim().split(/\s+/).filter(Boolean);
+ if(!tokens.length)return false;
+ if(tokens.length===1 && !/^(hello|hi|yes|no|okay|ok|right|thanks|thank|sorry|please|sure|great)$/i.test(tokens[0]))return false;
+ if(tokens.every(t=>/^(uh+|um+|ah+|mm+|hmm+)$/i.test(t)))return false;
+ return true;
+}
+function normalizeTokens(text){return String(text||'').toLowerCase().replace(/[^a-z0-9']+/g,' ').trim().split(/\s+/).filter(Boolean);}
+function removeChunkOverlap(previous,current){
+ const clean=cleanASRText(current);if(!clean)return '';
+ const a=normalizeTokens(previous),b=normalizeTokens(clean);if(!a.length||!b.length)return clean;
+ // Exact repeated chunk: suppress only when it arrives close to the preceding overlapping window.
+ const recent=Date.now()-lastAcceptedAt<12000;
+ if(recent && b.length>=2 && b.length<=18 && a.slice(-b.length).join(' ')===b.join(' '))return '';
+ // Remove the longest matching tail of the previous chunk from the head of this chunk.
+ const max=Math.min(18,a.length,b.length);let overlap=0;
+ for(let n=max;n>=2;n--){if(a.slice(-n).join(' ')===b.slice(0,n).join(' ')){overlap=n;break;}}
+ // Also catch a full current transcript repeated within the tail, not just at its boundary.
+ if(!overlap && recent && b.length>=3){
+   const hay=a.slice(-30).join(' '),needle=b.join(' ');
+   if((' '+hay+' ').includes(' '+needle+' '))return '';
+ }
+ return clean.split(/\s+/).slice(overlap).join(' ').trim();
+}
+function queueAsrWindow(samples){
+ if(!samples.length)return;
+ // Skip near-silent windows to reduce Whisper's [BLANK_AUDIO]/[Pause] hallucinations.
+ let energy=0;for(let i=0;i<samples.length;i+=4)energy+=samples[i]*samples[i];
+ const rms=Math.sqrt(energy/Math.max(1,Math.ceil(samples.length/4)));
+ if(rms<0.006)return;
+ const audio=resampleTo16k(samples,asrContext.sampleRate);asrQueue.push(audio);processAsrQueue();
+}
 function addAudioBlock(block){
  asrSamples=concatFloat(asrSamples,block);
  const hop=Math.floor(asrContext.sampleRate*ASR_HOP_SECONDS),historyLen=Math.floor(asrContext.sampleRate*ASR_OVERLAP_SECONDS);
@@ -220,7 +263,7 @@ $('startAsr').onclick=async()=>{
    asrGain=asrContext.createGain();asrGain.gain.value=0;
    asrProcessor.onaudioprocess=(ev)=>{if(!asrRunning)return;const ch=ev.inputBuffer.getChannelData(0);addAudioBlock(new Float32Array(ch));};
    source.connect(asrProcessor);asrProcessor.connect(asrGain);asrGain.connect(asrContext.destination);
-   asrSamples=new Float32Array(0);asrHistory=new Float32Array(0);asrQueue=[];lastAsrText='';asrRunning=true;asrStartTime=Date.now();
+   asrSamples=new Float32Array(0);asrHistory=new Float32Array(0);asrQueue=[];lastAsrText='';lastAcceptedAt=0;asrRunning=true;asrStartTime=Date.now();
    $('startAsr').disabled=true;$('stopAsr').disabled=false;$('loadAsr').disabled=true;
    setAsrStatus('연속 음성 수집 중… 6초 분석 구간을 2초 겹쳐 4초마다 처리합니다. 문장 경계 누락을 줄입니다. 화면을 켜 두세요.');
  }catch(e){setAsrStatus('마이크를 시작할 수 없습니다: '+e.message);}

@@ -1,294 +1,897 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101827">
-<title>Meeting Translator</title>
-<style>
-:root{color-scheme:dark;--bg:#0b1220;--panel:#131f32;--line:#2a3a52;--muted:#9aabc2;--text:#f4f7fb;--blue:#79b8ff;--green:#86e1b0}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column}
-header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1{font-size:18px;margin:0;font-weight:700}.status{font-size:12px;color:var(--muted)}
-main{flex:1;min-height:0;display:grid;grid-template-rows:minmax(110px,var(--en-track,1fr)) 14px minmax(110px,var(--ko-track,1fr));gap:0;padding:10px}
-.pane{background:var(--panel);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.pane-title{flex:0 0 auto;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;letter-spacing:.02em}
-.pane-title span:last-child{font-weight:400;color:var(--muted);font-size:11px}
-.entries{flex:1;min-height:0;padding:6px 14px 14px;overflow:auto;overscroll-behavior:contain}
-.entry{padding:11px 0;border-bottom:1px solid rgba(154,171,194,.16)}.entry:last-child{border-bottom:0}
-.entry-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}.time{font-size:10px;color:var(--muted)}.speaker-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:10px;font-weight:700}.speaker-1{color:#8fc5ff;border-color:#416c9d;background:#18304a}.speaker-2{color:#91e8ba;border-color:#3d8060;background:#173629}.speaker-3{color:#e5b5ff;border-color:#78518f;background:#352342}.sentence{font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.entry.revised{background:rgba(255,196,87,.10);border-left:3px solid #f2bd55;padding:11px 10px;margin:4px -10px;border-radius:8px}.revision-badge{display:inline-flex;align-items:center;border:1px solid #9b7836;background:#463719;color:#ffdc8a;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700}.revision-note{font-size:11px;color:#ffdc8a;margin-top:5px;line-height:1.4}.ko .sentence{font-size:17px}.en .sentence{color:#eaf3ff}.ko .sentence{color:#e6fff0}
-.placeholder{color:var(--muted);font-size:14px;line-height:1.6;padding:16px 0}
-.splitter{height:14px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:row-resize;}
-.splitter:after{content:"";width:64px;height:4px;border-radius:9px;background:#60738f;}
-#focusExit{display:none;position:fixed;z-index:30;top:calc(8px + env(safe-area-inset-top));right:12px;border:1px solid var(--line);border-radius:999px;background:#1b2a40;color:white;padding:9px 13px;font-size:13px}
-body.focus-mode header,body.focus-mode footer{display:none}body.focus-mode main{height:100dvh;flex:1;padding:8px}body.focus-mode #focusExit{display:block}
-header .head-actions{display:flex;align-items:center;gap:8px}header button{border:1px solid var(--line);border-radius:9px;background:#1b2a40;color:var(--text);padding:7px 9px;font-size:11px}
-footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#0e1726}
-.controls{display:flex;gap:8px}.controls button{border:1px solid var(--line);border-radius:12px;background:#1b2a40;color:var(--text);padding:12px 10px;font-size:14px;font-weight:650;flex:1}.controls .primary{background:#1768c5;border-color:#1768c5}.controls .danger{background:#38202a;border-color:#673342}.hint{text-align:center;color:var(--muted);font-size:11px;margin-top:8px;line-height:1.45}
-.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.68);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}.modal-backdrop.open{display:flex}.save-modal{width:min(100%,420px);background:#142238;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 20px 60px #0008}.save-modal h2{font-size:18px;margin:0 0 14px}.field{display:block;margin:12px 0}.field span{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}.field input,.field select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b1627;color:var(--text);font-size:15px}.modal-note{font-size:12px;line-height:1.5;color:var(--muted);margin:12px 0}.modal-actions{display:flex;gap:8px}.modal-actions button{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;background:#1b2a40;color:var(--text);font-weight:650}.modal-actions .primary{background:#1768c5;border-color:#1768c5}
-@media(min-width:700px){body{max-width:560px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>Meeting Translator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1220;
+      --panel: #131f32;
+      --line: #2a3a52;
+      --muted: #9aabc2;
+      --text: #f4f7fb;
+      --blue: #79b8ff;
+      --green: #86e1b0;
+      --focus: #9bcaff;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible, #splitter:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    header {
+      flex: 0 0 auto;
+      min-height: 60px;
+      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .status { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    #status { margin-top: 3px; }
+    .head-actions { display: flex; align-items: center; gap: 8px; }
+    header button, .small-button {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 8px 10px;
+      background: #1b2a40;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    main {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) 14px minmax(0, 1fr);
+      padding: 10px;
+    }
+    .pane {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+    }
+    .pane-title {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    .pane-title span:last-child { color: var(--muted); font-size: 11px; font-weight: 400; }
+    .entries {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 6px 14px 14px;
+    }
+    .entry { padding: 11px 0; border-bottom: 1px solid rgba(154, 171, 194, .16); }
+    .entry:last-child { border-bottom: 0; }
+    .entry-head { margin-bottom: 5px; }
+    .time { color: var(--muted); font-size: 10px; }
+    .sentence { color: #eaf3ff; font-size: 17px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .placeholder { padding: 16px 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+    #splitter {
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: row-resize;
+    }
+    #splitter::after { content: ""; width: 64px; height: 4px; border-radius: 9px; background: #60738f; }
+
+    footer {
+      flex: 0 0 auto;
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      background: #0e1726;
+    }
+    .controls { display: flex; gap: 8px; }
+    .controls + .controls { margin-top: 8px; }
+    .controls button {
+      flex: 1 1 0;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 9px;
+      background: #1b2a40;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .controls .primary { border-color: #1768c5; background: #1768c5; }
+    .controls .danger { border-color: #673342; background: #38202a; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    .hint { margin-top: 8px; color: var(--muted); text-align: center; font-size: 11px; line-height: 1.5; }
+    .meter { height: 7px; overflow: hidden; margin: 8px 2px 2px; border-radius: 99px; background: #26364d; }
+    #micLevel { width: 0; height: 100%; background: var(--green); transition: width .08s linear; }
+
+    #focusExit {
+      display: none;
+      position: fixed;
+      z-index: 30;
+      top: calc(8px + env(safe-area-inset-top));
+      right: 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 9px 13px;
+      background: #1b2a40;
+      color: white;
+      font-size: 13px;
+    }
+    body.focus-mode header, body.focus-mode footer { display: none; }
+    body.focus-mode main { height: 100dvh; flex: 1 1 auto; padding: 8px; }
+    body.focus-mode #focusExit { display: block; }
+
+    .modal-backdrop {
+      position: fixed;
+      z-index: 40;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, .68);
+    }
+    .modal-backdrop.open { display: flex; }
+    .save-modal {
+      width: min(100%, 420px);
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: #142238;
+      box-shadow: 0 20px 60px #0008;
+    }
+    .save-modal h2 { margin: 0 0 14px; font-size: 18px; }
+    .field { display: block; margin: 12px 0; }
+    .field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #0b1627;
+      color: var(--text);
+      font-size: 15px;
+    }
+    .modal-note { margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .modal-actions { display: flex; gap: 8px; }
+    .modal-actions button {
+      flex: 1;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      background: #1b2a40;
+      color: var(--text);
+      font-weight: 650;
+    }
+    .modal-actions .primary { border-color: #1768c5; background: #1768c5; }
+
+    @media (min-width: 900px) {
+      .pane-title { padding: 14px 18px; }
+      .entries { padding: 10px 18px 18px; }
+      .sentence { font-size: 19px; }
+      #splitter { cursor: col-resize; }
+      #splitter::after { width: 4px; height: 64px; }
+      footer { padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+    }
+    @media (max-height: 620px) and (max-width: 899px) {
+      footer { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+      .controls button { padding-top: 8px; padding-bottom: 8px; }
+      .hint { margin-top: 5px; }
+    }
+  </style>
 </head>
 <body>
-<header><div><h1>Meeting Translator</h1><div class="status" id="status">시작 전 · 로컬 Whisper 음성인식 테스트</div></div><div class="head-actions"><div class="status" id="clock">--:--</div><button id="focusBtn" type="button">집중 화면</button></div></header>
-<button id="focusExit" type="button">화면 복귀</button>
-<main>
-<section class="pane en"><div class="pane-title"><span>ENGLISH · 원문</span><span>화자별 문장 누적</span></div><div class="entries" id="english"><div class="placeholder">영어 원문이 여기에 누적됩니다.</div></div></section>
-<div class="splitter" id="splitter" role="separator" aria-label="영어와 한국어 영역 크기 조절" aria-orientation="horizontal"></div>
-<section class="pane ko"><div class="pane-title"><span>KOREAN · 번역</span><span>화자별 문장 대응</span></div><div class="entries" id="korean"><div class="placeholder">한국어 번역이 여기에 누적됩니다.</div></div></section>
-</main>
-<footer><div class="controls"><button id="micTest">마이크 테스트</button><button id="stopMic" disabled>마이크 끄기</button></div>
-<div class="controls" style="margin-top:8px"><button id="loadAsr" class="primary">① Whisper 모델 불러오기</button><button id="startAsr" disabled>② 영어 인식 시작</button><button id="stopAsr" disabled>인식 중지</button></div>
-<div class="hint" id="asrStatus" style="margin:7px 0">모델을 처음 불러올 때 인터넷으로 모델 파일을 다운로드합니다. 음성 데이터는 브라우저 안에서 처리하며 서버로 전송하지 않습니다.</div><div class="hint" id="micStatus" style="margin:7px 0 9px">마이크 권한과 입력 상태를 먼저 확인하세요. 이 테스트는 음성을 녹음하거나 인터넷으로 보내지 않습니다.</div><div style="height:7px;background:#26364d;border-radius:99px;overflow:hidden;margin:0 2px 10px"><div id="micLevel" style="height:100%;width:0;background:#86e1b0;transition:width .08s"></div></div><div class="controls"><button class="primary" id="start">회의 시작</button><button id="pause" disabled>일시정지</button><button class="danger" id="end" disabled>회의 종료</button></div><div class="controls" style="margin-top:8px"><button class="primary" id="saveFile">파일 저장</button><button id="clear">화면 초기화</button></div><div class="hint"><span style="color:#ffdc8a">🟨 문맥 보정됨</span> 표시는 회의 종료 후에도 유지되며, 내보낸 파일에도 수정 이력이 포함됩니다.<br>현재 단계: Whisper 영어 음성인식 실험판입니다. 한국어 번역·화자 자동분리·문맥 보정은 아직 연결 전입니다.</div></footer>
-<div class="modal-backdrop" id="saveDialog" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
-  <div class="save-modal">
-    <h2 id="saveTitle">회의 기록 저장</h2>
-    <label class="field"><span>파일명</span><input id="fileName" type="text" value="meeting-transcript" autocomplete="off"></label>
-    <label class="field"><span>파일 형식</span><select id="fileFormat"><option value="txt">TXT · 읽기 쉬운 회의록</option><option value="csv">CSV · Excel에서 열기</option></select></label>
-    <p class="modal-note" id="saveLocationNote">저장 버튼을 누르면 기기에서 지원하는 저장 위치 선택 창이 열립니다.</p>
-    <div class="modal-actions"><button id="cancelSave">취소</button><button class="primary" id="confirmSave">저장하기</button></div>
+  <header>
+    <div>
+      <h1>Meeting Translator</h1>
+      <div class="status" id="status" aria-live="polite">시작 전 · 영어 음성인식 실험판</div>
+    </div>
+    <div class="head-actions">
+      <div class="status" id="clock" aria-label="현재 시각">--:--:--</div>
+      <button id="focusBtn" type="button">집중 화면</button>
+    </div>
+  </header>
+
+  <button id="focusExit" type="button">화면 복귀</button>
+
+  <main id="panes">
+    <section class="pane en" aria-labelledby="englishTitle">
+      <div class="pane-title"><span id="englishTitle">ENGLISH · 원문</span><span>인식된 영어 문장</span></div>
+      <div class="entries" id="english" aria-live="polite" aria-relevant="additions text"></div>
+    </section>
+    <div id="splitter" role="separator" tabindex="0" aria-label="영어와 한국어 영역 크기 조절" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" aria-valuetext="영어 50%, 한국어 50%"></div>
+    <section class="pane ko" aria-labelledby="koreanTitle">
+      <div class="pane-title"><span id="koreanTitle">KOREAN · 번역</span><span>번역 기능 준비 중</span></div>
+      <div class="entries" id="korean"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="controls">
+      <button id="loadAsr" class="primary" type="button">① Whisper 모델 불러오기</button>
+    </div>
+    <div class="hint" id="asrStatus" aria-live="polite">처음 불러올 때 실행 코드와 모델 파일을 인터넷에서 다운로드합니다. 음성은 이 브라우저 안에서 인식하며 회의 음성을 서버로 전송하지 않습니다.</div>
+    <div class="meter" aria-label="마이크 입력 레벨"><div id="micLevel"></div></div>
+    <div class="hint" id="micStatus" aria-live="polite">모델을 준비한 뒤 회의 시작을 누르면 마이크 권한을 요청합니다.</div>
+    <div class="controls">
+      <button id="start" class="primary" type="button" disabled>회의 시작</button>
+      <button id="pause" type="button" disabled>일시정지</button>
+      <button id="end" class="danger" type="button" disabled>회의 종료</button>
+    </div>
+    <div class="controls">
+      <button id="saveFile" class="primary" type="button">파일 저장</button>
+      <button id="clear" type="button">화면 초기화</button>
+    </div>
+    <div class="hint">회의 자막은 현재 브라우저 메모리에만 두며 자동 저장하지 않습니다. 파일 저장을 선택한 경우에만 내보냅니다.<br>현재는 영어 음성인식만 작동합니다. 한국어 번역과 화자 자동분리는 아직 연결되지 않았습니다.</div>
+  </footer>
+
+  <div class="modal-backdrop" id="saveDialog" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="save-modal">
+      <h2 id="saveTitle">회의 기록 저장</h2>
+      <label class="field"><span>파일명</span><input id="fileName" type="text" value="meeting-transcript" autocomplete="off"></label>
+      <label class="field"><span>파일 형식</span><select id="fileFormat"><option value="txt">TXT · 읽기 쉬운 기록</option><option value="csv">CSV · Excel에서 열기</option></select></label>
+      <p class="modal-note" id="saveLocationNote">저장할 파일 이름과 위치를 선택할 수 있습니다.</p>
+      <div class="modal-actions"><button id="cancelSave" type="button">취소</button><button id="confirmSave" class="primary" type="button">저장하기</button></div>
+    </div>
   </div>
-</div>
 
-<script>
-const $=id=>document.getElementById(id);let rows=[],startedAt=null,timer=null,active=false,micStream=null,audioContext=null,analyser=null,micFrame=null;
-function now(){return new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}function stamp(){return new Date().toISOString()}
-function speakerLabel(id){return id||'speaker-1';}
-function render(){
- for(const [id,key] of [['english','en'],['korean','ko']]){
-  const box=$(id);box.innerHTML='';
-  const visibleRows=key==='ko'?rows.filter(r=>r.ko&&r.ko!=='번역 엔진 연결 예정'&&r.ko!=='번역 대기 중'):rows;
-  if(!visibleRows.length){
-   const msg=key==='en'?'영어 원문이 여기에 누적됩니다.':(rows.length?'한국어 번역 엔진 연결 전입니다. 현재는 영어 원문만 인식하고 있습니다.':'한국어 번역이 여기에 누적됩니다.');
-   box.innerHTML=`<div class="placeholder">${msg}</div>`;continue;
-  }
-  visibleRows.forEach(r=>{const d=document.createElement('div');d.className='entry'+(r.contextRevised?' revised':'');const sp=speakerLabel(r.speaker);const num=sp.replace('speaker-','');d.innerHTML=`<div class="entry-head"><span class="speaker-chip ${sp}">화자 ${num}</span><span class="time">${r.time}</span>${r.contextRevised?'<span class="revision-badge">문맥 보정됨</span>':''}</div><div class="sentence"></div>${r.contextRevised&&key==='ko'?'<div class="revision-note">앞뒤 문맥을 반영해 번역이 자동으로 수정되었습니다.</div>':''}`;d.querySelector('.sentence').textContent=r[key]||'';box.appendChild(d)});
-  box.scrollTop=box.scrollHeight;
- }
-}
+  <script>
+    const $ = id => document.getElementById(id);
+    const LEGACY_SESSION_KEY = 'meeting-translator-session';
+    const SPLIT_KEY = 'meeting-translator-split';
+    const ASR_RATE = 16000;
+    const ASR_HOP_SECONDS = 4;
+    const ASR_OVERLAP_SECONDS = 2;
+    const MAX_QUEUED_WINDOWS = 2;
 
-// Future local context engine hook: call this when later utterances change the interpretation of an earlier sentence.
-// No manual editing is exposed during meetings. The revised row is highlighted and the revision is saved locally.
-function applyContextCorrection(index, correction){const r=rows[index];if(!r)return;const changed=(correction.en&&correction.en!==r.en)||(correction.ko&&correction.ko!==r.ko);if(!changed)return;r.revisionHistory=r.revisionHistory||[];r.revisionHistory.push({en:r.en,ko:r.ko,at:stamp(),reason:correction.reason||'이후 문맥 반영'});if(correction.en)r.en=correction.en;if(correction.ko)r.ko=correction.ko;r.contextRevised=true;r.revisedAt=stamp();persist();render();}
+    let rows = [];
+    let meetingState = 'idle';
+    let asrWorker = null;
+    let workerUrl = null;
+    let asrReady = false;
+    let asrBusy = false;
+    let asrQueue = [];
+    let asrStream = null;
+    let asrContext = null;
+    let asrProcessor = null;
+    let asrGain = null;
+    let asrAnalyser = null;
+    let asrSamples = new Float32Array(0);
+    let asrHistory = new Float32Array(0);
+    let sessionGeneration = 1;
+    let lastAsrText = '';
+    let lastAcceptedAt = 0;
+    let skippedWindows = 0;
+    let splitRatio = 0.5;
+    let splitDragging = false;
 
-function persist(){try{localStorage.setItem('meeting-translator-session',JSON.stringify({rows,startedAt,updatedAt:stamp()}));}catch(e){$('status').textContent='저장 공간 오류';}}
-function download(name,content,type){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([content],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-$('start').onclick=()=>{if(!startedAt)startedAt=stamp();active=true;$('status').textContent='회의 진행 중 · 시제품';$('start').disabled=true;$('pause').disabled=false;$('end').disabled=false;timer=setInterval(()=>{$('clock').textContent=now();persist()},10000)};
-$('pause').onclick=()=>{active=!active;$('pause').textContent=active?'일시정지':'다시 시작';$('status').textContent=active?'회의 진행 중 · 시제품':'일시정지';};
-$('end').onclick=()=>{active=false;clearInterval(timer);persist();$('status').textContent='회의 종료 · 저장됨';$('start').disabled=false;$('pause').disabled=true;$('end').disabled=true;$('pause').textContent='일시정지';};
-function makeExport(){
-  const format=$('fileFormat').value;
-  if(format==='csv'){
-    const q=s=>'"'+String(s??'').replaceAll('"','""')+'"';
-    const header='\uFEFF시간,화자,영어 원문,한국어 번역,문맥 보정 여부,이전 번역(보정 전)';
-    const body=rows.map(r=>{
-      const previous=(r.revisionHistory||[]).map(h=>h.ko).filter(Boolean).join(' | ');
-      return [r.time,'화자 '+speakerLabel(r.speaker).replace('speaker-',''),r.en,r.ko,r.contextRevised?'문맥 보정됨':'',previous].map(q).join(',');
-    }).join('\n');
-    return {ext:'csv',type:'text/csv;charset=utf-8',content:header+'\n'+body};
-  }
-  return {ext:'txt',type:'text/plain;charset=utf-8',content:rows.map((r,i)=>{
-    const history=(r.revisionHistory||[]).map((h,j)=>`  보정 전 ${j+1}: ${h.ko||'(번역 없음)'}\n  보정 시각: ${new Date(h.at).toLocaleString('ko-KR')}\n  사유: ${h.reason||'이후 문맥 반영'}`).join('\n');
-    return `[${i+1}] ${r.time} · 화자 ${speakerLabel(r.speaker).replace('speaker-','')}${r.contextRevised?' · 🟨 문맥 보정됨':''}\nEN: ${r.en}\nKO: ${r.ko}${history?'\n'+history:''}`;
-  }).join('\n\n')};
-}
-function openSaveDialog(){const d=new Date();$('fileName').value=`meeting-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;$('saveDialog').classList.add('open');$('fileName').focus();updateSaveNote();}
-function updateSaveNote(){const canPick=typeof window.showSaveFilePicker==='function';$('saveLocationNote').textContent=canPick?'저장하기를 누르면 파일명과 저장 폴더를 직접 선택할 수 있습니다.':'현재 브라우저에서는 웹앱이 임의의 폴더를 직접 지정할 수 없습니다. 저장 후 공유 메뉴에서 “파일에 저장”을 선택하면 원하는 폴더를 고를 수 있습니다.';}
-$('saveFile').onclick=openSaveDialog;$('cancelSave').onclick=()=>$('saveDialog').classList.remove('open');$('saveDialog').addEventListener('click',e=>{if(e.target===$('saveDialog'))$('saveDialog').classList.remove('open')});
-$('confirmSave').onclick=async()=>{let base=$('fileName').value.trim().replace(/[\\/:*?"<>|]/g,'-');if(!base){alert('파일명을 입력해 주세요.');return;}const out=makeExport(),name=`${base}.${out.ext}`,blob=new Blob([out.content],{type:out.type});try{if(typeof window.showSaveFilePicker==='function'){const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:out.ext.toUpperCase()+' 파일',accept:{[out.type.split(';')[0]]:['.'+out.ext]}}]});const writable=await handle.createWritable();await writable.write(blob);await writable.close();$('status').textContent='파일 저장 완료';$('saveDialog').classList.remove('open');return;}
-if(navigator.canShare&&navigator.share&&typeof File!=='undefined'){const file=new File([blob],name,{type:out.type});if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'회의 기록 저장'});$('status').textContent='공유 메뉴에서 저장 위치를 선택해 주세요';$('saveDialog').classList.remove('open');return;}}
-download(name,out.content,out.type);$('status').textContent='다운로드 완료 · 다운로드 폴더 확인';$('saveDialog').classList.remove('open');}catch(e){if(e.name!=='AbortError'){$('status').textContent='저장에 실패했습니다';alert('파일 저장 중 문제가 발생했습니다. 다시 시도해 주세요.');}}};
-$('clear').onclick=()=>{if(confirm('현재 화면과 이 기기에 저장된 시제품 기록을 삭제할까요?')){rows=[];startedAt=null;localStorage.removeItem('meeting-translator-session');render();$('status').textContent='초기화 완료';}};
-try{const saved=JSON.parse(localStorage.getItem('meeting-translator-session')||'null');if(saved){rows=saved.rows||[];startedAt=saved.startedAt||null;render();$('status').textContent='이전 시제품 기록 복구됨';}}catch(e){}
-// Demo helper: double-tap the title to add sample text and preview the accumulating layout.
+    function now() {
+      return new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    function setStatus(message) { $('status').textContent = message; }
+    function setAsrStatus(message) { $('asrStatus').textContent = message; }
 
-// Local microphone permission/level test only. No audio is recorded or transmitted.
-$('micTest').onclick=async()=>{
-  try{
-    if(!navigator.mediaDevices?.getUserMedia){$('micStatus').textContent='이 브라우저에서 마이크 기능을 사용할 수 없습니다. HTTPS 주소로 접속했는지 확인해 주세요.';return;}
-    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
-    const AC=window.AudioContext||window.webkitAudioContext;
-    audioContext=new AC();await audioContext.resume();
-    const source=audioContext.createMediaStreamSource(micStream);analyser=audioContext.createAnalyser();analyser.fftSize=512;source.connect(analyser);
-    const data=new Uint8Array(analyser.fftSize);
-    const draw=()=>{if(!analyser)return;analyser.getByteTimeDomainData(data);let sum=0;for(let i=0;i<data.length;i++){const v=(data[i]-128)/128;sum+=v*v;}const rms=Math.sqrt(sum/data.length);$('micLevel').style.width=Math.min(100,Math.round(rms*360))+'%';micFrame=requestAnimationFrame(draw);};draw();
-    $('micStatus').textContent='마이크 연결됨 · 말해 보세요. 초록 막대가 움직이면 입력이 정상입니다. 음성은 녹음·전송되지 않습니다.';
-    $('micTest').disabled=true;$('stopMic').disabled=false;
-  }catch(e){$('micStatus').textContent='마이크 접근 실패: '+(e.name==='NotAllowedError'?'브라우저 설정에서 마이크 권한을 허용해 주세요.':e.message);}
-};
-$('stopMic').onclick=()=>{if(micFrame)cancelAnimationFrame(micFrame);micFrame=null;if(micStream)micStream.getTracks().forEach(t=>t.stop());micStream=null;if(audioContext){audioContext.close();audioContext=null;}analyser=null;$('micLevel').style.width='0';$('micStatus').textContent='마이크가 꺼졌습니다.';$('micTest').disabled=false;$('stopMic').disabled=true;};
+    function render() {
+      const english = $('english');
+      english.replaceChildren();
+      if (!rows.length) {
+        const empty = document.createElement('div');
+        empty.className = 'placeholder';
+        empty.textContent = '영어 원문이 여기에 표시됩니다.';
+        english.appendChild(empty);
+      } else {
+        for (const row of rows) {
+          const entry = document.createElement('article');
+          entry.className = 'entry';
+          const head = document.createElement('div');
+          head.className = 'entry-head';
+          const time = document.createElement('span');
+          time.className = 'time';
+          time.textContent = row.time;
+          const sentence = document.createElement('div');
+          sentence.className = 'sentence';
+          sentence.textContent = row.en;
+          head.appendChild(time);
+          entry.append(head, sentence);
+          english.appendChild(entry);
+        }
+        english.scrollTop = english.scrollHeight;
+      }
 
+      const korean = $('korean');
+      korean.replaceChildren();
+      const note = document.createElement('div');
+      note.className = 'placeholder';
+      note.textContent = rows.length
+        ? '한국어 자동 번역은 아직 연결되지 않았습니다. 현재 인식 결과는 영어 영역에서 확인할 수 있습니다.'
+        : '회의가 시작되면 영어 원문이 표시됩니다. 한국어 자동 번역은 아직 연결되지 않았습니다.';
+      korean.appendChild(note);
+    }
 
-// --- On-device English ASR test (Whisper Tiny English, Transformers.js) ---
-// Model/runtime files are downloaded to the browser and cached. Microphone samples are
-// transferred only to a local Web Worker in this page; no audio API/server is called.
-let asrWorker=null,asrReady=false,asrRunning=false,asrStream=null,asrContext=null,asrProcessor=null,asrGain=null;
-let asrSamples=new Float32Array(0),asrHistory=new Float32Array(0),asrBusy=false,asrQueue=[],asrStartTime=0,lastAsrText='',lastAcceptedAt=0;
-const ASR_RATE=16000, ASR_WINDOW_SECONDS=6, ASR_HOP_SECONDS=4, ASR_OVERLAP_SECONDS=2;
-function setAsrStatus(s){$('asrStatus').textContent=s;}
-function makeAsrWorker(){
- const source=`
- import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
- env.allowLocalModels = false;
- env.useBrowserCache = true;
- env.backends.onnx.wasm.numThreads = 1;
- let transcriber = null;
- self.onmessage = async (event) => {
-   const {type, audio, id} = event.data;
-   if(type==='load'){
-     try {
-       transcriber = await pipeline('automatic-speech-recognition','Xenova/whisper-tiny.en',{
-         device:'wasm', dtype:'q8',
-         progress_callback: (x) => self.postMessage({type:'progress', data:x})
-       });
-       self.postMessage({type:'ready'});
-     } catch(e){ self.postMessage({type:'error', message:String(e?.message||e)}); }
-   } else if(type==='transcribe' && transcriber){
-     try {
-       const result = await transcriber(audio);
-       self.postMessage({type:'result', id, text:(result.text||'').trim()});
-     } catch(e){ self.postMessage({type:'error', message:String(e?.message||e), id}); }
-   }
- };`;
- const blob=new Blob([source],{type:'text/javascript'});
- return new Worker(URL.createObjectURL(blob),{type:'module'});
-}
-$('loadAsr').onclick=()=>{
- if(asrWorker){setAsrStatus('모델을 이미 불러오는 중이거나 준비되었습니다.');return;}
- $('loadAsr').disabled=true;setAsrStatus('Whisper 실행 모듈을 불러오는 중입니다…');
- try{
-   asrWorker=makeAsrWorker();
-   asrWorker.onmessage=(e)=>{
-     const m=e.data;
-     if(m.type==='progress'){
-       const d=m.data||{};
-       if(d.status==='progress' && d.total) setAsrStatus(`모델 다운로드 중… ${Math.round((d.loaded||0)/d.total*100)}%`);
-       else if(d.status==='initiate') setAsrStatus('모델 파일 다운로드 시작…');
-       else if(d.status==='done') setAsrStatus('모델 파일 준비 중…');
-       else if(d.status==='ready') setAsrStatus('모델 구성요소 준비 중…');
-     }
-     if(m.type==='ready'){asrReady=true;$('startAsr').disabled=false;$('loadAsr').textContent='모델 준비 완료';setAsrStatus('Whisper Tiny English 준비 완료. 이제 영어 인식을 시작할 수 있습니다.');}
-     if(m.type==='result'){
-       asrBusy=false;
-       const raw=cleanASRText(m.text||'');
-       const text=removeChunkOverlap(lastAsrText,raw);
-       if(text && isUsefulUtterance(text)){
-         const row={time:now(),speaker:'speaker-1',en:text,ko:'번역 엔진 연결 예정',contextRevised:false};
-         rows.push(row);lastAsrText=(lastAsrText+' '+text).trim().split(/\s+/).slice(-40).join(' ');lastAcceptedAt=Date.now();render();persist();
-       }
-       processAsrQueue();
-     }
-     if(m.type==='error'){asrBusy=false;setAsrStatus('오류: '+m.message);processAsrQueue();}
-   };
-   asrWorker.onerror=(e)=>{setAsrStatus('모델 실행 오류: '+(e.message||'알 수 없는 오류'));$('loadAsr').disabled=false;};
-   asrWorker.postMessage({type:'load'});
- }catch(e){setAsrStatus('모델을 시작하지 못했습니다: '+e.message);$('loadAsr').disabled=false;}
-};
-function resampleTo16k(input,sourceRate){
- if(sourceRate===ASR_RATE)return input;
- const ratio=sourceRate/ASR_RATE, length=Math.floor(input.length/ratio), output=new Float32Array(length);
- for(let i=0;i<length;i++){const pos=i*ratio,idx=Math.floor(pos),frac=pos-idx;const a=input[idx]||0,b=input[Math.min(idx+1,input.length-1)]||0;output[i]=a+(b-a)*frac;}
- return output;
-}
-function processAsrQueue(){
- if(asrBusy||!asrQueue.length||!asrWorker)return;
- asrBusy=true;const audio=asrQueue.shift();
- asrWorker.postMessage({type:'transcribe',audio},[audio.buffer]);
-}
-function concatFloat(a,b){const out=new Float32Array(a.length+b.length);out.set(a,0);out.set(b,a.length);return out;}
-function cleanASRText(value){
- let text=String(value||'').replace(/\s+/g,' ').trim();
- if(!text)return '';
- // Whisper may hallucinate these labels during silence or microphone gaps.
- if(/^\[\s*(blank[_ ]audio|pause|silence|music|noise|inaudible|no speech)\s*\]$/i.test(text))return '';
- text=text.replace(/^>+\s*/,'').replace(/\s*>+$/,'').trim();
- if(!/[a-z]/i.test(text))return '';
- return text;
-}
-function isUsefulUtterance(text){
- const tokens=text.toLowerCase().replace(/[^a-z0-9']+/g,' ').trim().split(/\s+/).filter(Boolean);
- if(!tokens.length)return false;
- if(tokens.length===1 && !/^(hello|hi|yes|no|okay|ok|right|thanks|thank|sorry|please|sure|great)$/i.test(tokens[0]))return false;
- if(tokens.every(t=>/^(uh+|um+|ah+|mm+|hmm+)$/i.test(t)))return false;
- return true;
-}
-function normalizeTokens(text){return String(text||'').toLowerCase().replace(/[^a-z0-9']+/g,' ').trim().split(/\s+/).filter(Boolean);}
-function removeChunkOverlap(previous,current){
- const clean=cleanASRText(current);if(!clean)return '';
- const a=normalizeTokens(previous),b=normalizeTokens(clean);if(!a.length||!b.length)return clean;
- // Exact repeated chunk: suppress only when it arrives close to the preceding overlapping window.
- const recent=Date.now()-lastAcceptedAt<12000;
- if(recent && b.length>=2 && b.length<=18 && a.slice(-b.length).join(' ')===b.join(' '))return '';
- // Remove the longest matching tail of the previous chunk from the head of this chunk.
- const max=Math.min(18,a.length,b.length);let overlap=0;
- for(let n=max;n>=2;n--){if(a.slice(-n).join(' ')===b.slice(0,n).join(' ')){overlap=n;break;}}
- // Also catch a full current transcript repeated within the tail, not just at its boundary.
- if(!overlap && recent && b.length>=3){
-   const hay=a.slice(-30).join(' '),needle=b.join(' ');
-   if((' '+hay+' ').includes(' '+needle+' '))return '';
- }
- return clean.split(/\s+/).slice(overlap).join(' ').trim();
-}
-function queueAsrWindow(samples){
- if(!samples.length)return;
- // Skip near-silent windows to reduce Whisper's [BLANK_AUDIO]/[Pause] hallucinations.
- let energy=0;for(let i=0;i<samples.length;i+=4)energy+=samples[i]*samples[i];
- const rms=Math.sqrt(energy/Math.max(1,Math.ceil(samples.length/4)));
- if(rms<0.006)return;
- const audio=resampleTo16k(samples,asrContext.sampleRate);asrQueue.push(audio);processAsrQueue();
-}
-function addAudioBlock(block){
- asrSamples=concatFloat(asrSamples,block);
- const hop=Math.floor(asrContext.sampleRate*ASR_HOP_SECONDS),historyLen=Math.floor(asrContext.sampleRate*ASR_OVERLAP_SECONDS);
- while(asrSamples.length>=hop){
-   const fresh=asrSamples.slice(0,hop);asrSamples=asrSamples.slice(hop);
-   const window=concatFloat(asrHistory,fresh);
-   queueAsrWindow(window);
-   asrHistory=window.slice(Math.max(0,window.length-historyLen));
- }
-}
-function flushAsrTail(){
- if(!asrContext||!asrSamples.length)return;
- const min=Math.floor(asrContext.sampleRate*1.0);
- if(asrSamples.length>=min){queueAsrWindow(concatFloat(asrHistory,asrSamples));}
- asrSamples=new Float32Array(0);asrHistory=new Float32Array(0);
-}
-$('startAsr').onclick=async()=>{
- if(!asrReady){setAsrStatus('먼저 Whisper 모델을 불러와 주세요.');return;}
- try{
-   asrStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
-   asrContext=new (window.AudioContext||window.webkitAudioContext)();await asrContext.resume();
-   const source=asrContext.createMediaStreamSource(asrStream);
-   asrProcessor=asrContext.createScriptProcessor(4096,1,1);
-   asrGain=asrContext.createGain();asrGain.gain.value=0;
-   asrProcessor.onaudioprocess=(ev)=>{if(!asrRunning)return;const ch=ev.inputBuffer.getChannelData(0);addAudioBlock(new Float32Array(ch));};
-   source.connect(asrProcessor);asrProcessor.connect(asrGain);asrGain.connect(asrContext.destination);
-   asrSamples=new Float32Array(0);asrHistory=new Float32Array(0);asrQueue=[];lastAsrText='';lastAcceptedAt=0;asrRunning=true;asrStartTime=Date.now();
-   $('startAsr').disabled=true;$('stopAsr').disabled=false;$('loadAsr').disabled=true;
-   setAsrStatus('연속 음성 수집 중… 6초 분석 구간을 2초 겹쳐 4초마다 처리합니다. 문장 경계 누락을 줄입니다. 화면을 켜 두세요.');
- }catch(e){setAsrStatus('마이크를 시작할 수 없습니다: '+e.message);}
-};
-$('stopAsr').onclick=async()=>{
- asrRunning=false;
- flushAsrTail();
- if(asrProcessor){asrProcessor.disconnect();asrProcessor.onaudioprocess=null;asrProcessor=null;}
- if(asrGain){asrGain.disconnect();asrGain=null;}
- if(asrStream){asrStream.getTracks().forEach(t=>t.stop());asrStream=null;}
- if(asrContext){await asrContext.close();asrContext=null;}
- $('startAsr').disabled=!asrReady;$('stopAsr').disabled=true;
- setAsrStatus('음성인식을 중지했습니다. 이미 처리된 문장은 이 기기에 저장되어 있습니다.');
-};
+    function updateControls() {
+      $('loadAsr').disabled = Boolean(asrWorker) || asrReady;
+      $('start').disabled = !asrReady || meetingState !== 'idle';
+      $('pause').disabled = meetingState !== 'running' && meetingState !== 'paused';
+      $('pause').textContent = meetingState === 'paused' ? '다시 시작' : '일시정지';
+      $('end').disabled = meetingState !== 'running' && meetingState !== 'paused';
+      $('clear').disabled = meetingState === 'running';
+    }
 
-// Resizable English/Korean panes. Drag the center handle; preference is kept locally.
-const mainEl=document.querySelector('main'),splitter=$('splitter');
-let dragSplit=false;
-function setSplitFromY(clientY){const r=mainEl.getBoundingClientRect();const y=Math.max(110,Math.min(r.height-124,clientY-r.top-10));const total=Math.max(1,r.height-14);const top=Math.max(0.25,Math.min(0.75,y/total));mainEl.style.gridTemplateRows=`minmax(110px,${top}fr) 14px minmax(110px,${1-top}fr)`;try{localStorage.setItem('meeting-translator-split',String(top));}catch(e){}}
-try{const savedSplit=Number(localStorage.getItem('meeting-translator-split'));if(savedSplit>0.2&&savedSplit<0.8)mainEl.style.gridTemplateRows=`minmax(110px,${savedSplit}fr) 14px minmax(110px,${1-savedSplit}fr)`;}catch(e){}
-splitter.addEventListener('pointerdown',e=>{dragSplit=true;splitter.setPointerCapture(e.pointerId);e.preventDefault();});
-splitter.addEventListener('pointermove',e=>{if(dragSplit)setSplitFromY(e.clientY);});
-splitter.addEventListener('pointerup',()=>{dragSplit=false;});splitter.addEventListener('pointercancel',()=>{dragSplit=false;});
-function toggleFocus(on){document.body.classList.toggle('focus-mode',on);$('focusBtn').textContent=on?'일반 화면':'집중 화면';}
-$('focusBtn').onclick=()=>toggleFocus(!document.body.classList.contains('focus-mode'));$('focusExit').onclick=()=>toggleFocus(false);
-$('clock').textContent=now();let demoSpeaker=0;$('clock').ondblclick=()=>{demoSpeaker=demoSpeaker%3+1;const samples=[{en:'We need to review the RF performance before the next test.',ko:'다음 테스트 전에 RF 성능을 검토해야 합니다.'},{en:'I agree. We should also check the impedance matching.',ko:'동의합니다. 임피던스 매칭도 확인해야 합니다.'},{en:'Please share the updated measurement results tomorrow.',ko:'내일 업데이트된 측정 결과를 공유해 주세요.'}];const sample=samples[demoSpeaker-1];rows.push({time:now(),speaker:'speaker-'+demoSpeaker,...sample});render();persist();};
-</script>
-</body></html>
+    function makeAsrWorker() {
+      const source = `
+        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+        env.allowLocalModels = false;
+        env.useBrowserCache = true;
+        env.backends.onnx.wasm.numThreads = 1;
+        let transcriber = null;
+        self.onmessage = async event => {
+          const { type, audio, id } = event.data;
+          if (type === 'load') {
+            try {
+              transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
+                device: 'wasm',
+                dtype: 'q8',
+                progress_callback: data => self.postMessage({ type: 'progress', data })
+              });
+              self.postMessage({ type: 'ready' });
+            } catch (error) {
+              self.postMessage({ type: 'loadError', message: String(error?.message || error) });
+            }
+          } else if (type === 'transcribe' && transcriber) {
+            try {
+              const result = await transcriber(audio);
+              self.postMessage({ type: 'result', id, text: (result.text || '').trim() });
+            } catch (error) {
+              self.postMessage({ type: 'inferenceError', id, message: String(error?.message || error) });
+            }
+          }
+        };
+      `;
+      const blob = new Blob([source], { type: 'text/javascript' });
+      workerUrl = URL.createObjectURL(blob);
+      return new Worker(workerUrl, { type: 'module' });
+    }
+
+    function disposeWorker() {
+      if (asrWorker) asrWorker.terminate();
+      asrWorker = null;
+      asrReady = false;
+      asrBusy = false;
+      asrQueue = [];
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
+      workerUrl = null;
+      $('loadAsr').textContent = '① Whisper 모델 불러오기';
+      updateControls();
+    }
+
+    $('loadAsr').addEventListener('click', () => {
+      if (asrWorker || asrReady) return;
+      $('loadAsr').disabled = true;
+      setAsrStatus('Whisper 실행 코드와 모델을 불러오는 중입니다…');
+      try {
+        asrWorker = makeAsrWorker();
+        asrWorker.onmessage = event => {
+          const message = event.data;
+          if (message.type === 'progress') {
+            const data = message.data || {};
+            if (data.status === 'progress' && data.total) {
+              setAsrStatus(`모델 다운로드 중… ${Math.round((data.loaded || 0) / data.total * 100)}%`);
+            } else if (data.status === 'initiate') {
+              setAsrStatus('모델 파일 다운로드를 시작했습니다…');
+            } else if (data.status === 'done' || data.status === 'ready') {
+              setAsrStatus('모델 구성 요소를 준비하는 중입니다…');
+            }
+          } else if (message.type === 'ready') {
+            asrReady = true;
+            $('loadAsr').textContent = '모델 준비 완료';
+            setAsrStatus('Whisper Tiny English 준비 완료. 회의 시작을 누르면 마이크를 연결합니다.');
+            updateControls();
+          } else if (message.type === 'loadError') {
+            const reason = message.message || '알 수 없는 오류';
+            disposeWorker();
+            setAsrStatus(`모델을 불러오지 못했습니다: ${reason} 다시 시도할 수 있습니다.`);
+          } else if (message.type === 'result') {
+            asrBusy = false;
+            if (message.id === sessionGeneration) {
+              const text = removeChunkOverlap(lastAsrText, cleanASRText(message.text));
+              if (text && isUsefulUtterance(text)) {
+                rows.push({ time: now(), en: text });
+                lastAsrText = (lastAsrText + ' ' + text).trim().split(/\s+/).slice(-40).join(' ');
+                lastAcceptedAt = Date.now();
+                render();
+              }
+            }
+            processAsrQueue();
+          } else if (message.type === 'inferenceError') {
+            asrBusy = false;
+            if (message.id === sessionGeneration) setAsrStatus(`음성 분석 중 오류가 발생했습니다: ${message.message || '알 수 없는 오류'}`);
+            processAsrQueue();
+          }
+        };
+        asrWorker.onerror = event => {
+          const reason = event.message || '알 수 없는 오류';
+          meetingState = 'idle';
+          void releaseCapture(false);
+          disposeWorker();
+          setStatus('음성인식 작업이 중단되어 마이크를 껐습니다.');
+          $('micStatus').textContent = '마이크가 꺼졌습니다. 모델을 다시 불러와 시도해 주세요.';
+          setAsrStatus(`모델 실행 오류: ${reason} 다시 불러올 수 있습니다.`);
+        };
+        asrWorker.postMessage({ type: 'load' });
+        updateControls();
+      } catch (error) {
+        disposeWorker();
+        setAsrStatus(`모델을 시작하지 못했습니다: ${error.message || error}`);
+      }
+    });
+
+    function resampleTo16k(input, sourceRate) {
+      if (sourceRate === ASR_RATE) return input;
+      const ratio = sourceRate / ASR_RATE;
+      const length = Math.floor(input.length / ratio);
+      const output = new Float32Array(length);
+      for (let i = 0; i < length; i++) {
+        const position = i * ratio;
+        const index = Math.floor(position);
+        const fraction = position - index;
+        const a = input[index] || 0;
+        const b = input[Math.min(index + 1, input.length - 1)] || 0;
+        output[i] = a + (b - a) * fraction;
+      }
+      return output;
+    }
+
+    function concatFloat(a, b) {
+      const result = new Float32Array(a.length + b.length);
+      result.set(a, 0);
+      result.set(b, a.length);
+      return result;
+    }
+
+    function processAsrQueue() {
+      if (asrBusy || !asrQueue.length || !asrWorker || !asrReady) return;
+      const job = asrQueue.shift();
+      asrBusy = true;
+      try {
+        asrWorker.postMessage({ type: 'transcribe', audio: job.audio, id: job.generation }, [job.audio.buffer]);
+      } catch (error) {
+        asrBusy = false;
+        setAsrStatus(`음성 분석 요청을 보내지 못했습니다: ${error.message || error}`);
+        processAsrQueue();
+      }
+    }
+
+    function cleanASRText(value) {
+      let text = String(value || '').replace(/\s+/g, ' ').trim();
+      if (!text) return '';
+      if (/^\[\s*(blank[_ ]audio|pause|silence|music|noise|inaudible|no speech)\s*\]$/i.test(text)) return '';
+      text = text.replace(/^>+\s*/, '').replace(/\s*>+$/, '').trim();
+      return /[a-z]/i.test(text) ? text : '';
+    }
+
+    function isUsefulUtterance(text) {
+      const tokens = text.toLowerCase().replace(/[^a-z0-9']+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (!tokens.length) return false;
+      if (tokens.every(token => /^(uh+|um+|ah+|mm+|hmm+)$/i.test(token))) return false;
+      return true;
+    }
+
+    function normalizeTokens(text) {
+      return String(text || '').toLowerCase().replace(/[^a-z0-9']+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    }
+
+    function removeChunkOverlap(previous, current) {
+      const clean = cleanASRText(current);
+      if (!clean) return '';
+      const oldTokens = normalizeTokens(previous);
+      const newTokens = normalizeTokens(clean);
+      if (!oldTokens.length || !newTokens.length) return clean;
+      const recent = Date.now() - lastAcceptedAt < 12000;
+      if (recent && newTokens.length >= 2 && newTokens.length <= 18 && oldTokens.slice(-newTokens.length).join(' ') === newTokens.join(' ')) return '';
+      let overlap = 0;
+      const max = Math.min(18, oldTokens.length, newTokens.length);
+      for (let count = max; count >= 2; count--) {
+        if (oldTokens.slice(-count).join(' ') === newTokens.slice(0, count).join(' ')) {
+          overlap = count;
+          break;
+        }
+      }
+      if (!overlap && recent && newTokens.length >= 3) {
+        const tail = oldTokens.slice(-30).join(' ');
+        if ((` ${tail} `).includes(` ${newTokens.join(' ')} `)) return '';
+      }
+      return clean.split(/\s+/).slice(overlap).join(' ').trim();
+    }
+
+    function queueAsrWindow(samples) {
+      if (!samples.length || !asrContext) return;
+      let energy = 0;
+      let count = 0;
+      for (let i = 0; i < samples.length; i += 4) {
+        energy += samples[i] * samples[i];
+        count++;
+      }
+      if (Math.sqrt(energy / Math.max(1, count)) < 0.006) return;
+      const audio = resampleTo16k(samples, asrContext.sampleRate);
+      if (asrQueue.length >= MAX_QUEUED_WINDOWS) {
+        asrQueue.shift();
+        skippedWindows++;
+        setAsrStatus(`처리가 밀려 오래된 음성 구간을 건너뛰었습니다(${skippedWindows}회). 긴 회의에서는 속도와 정확도를 확인해 주세요.`);
+      }
+      asrQueue.push({ audio, generation: sessionGeneration });
+      processAsrQueue();
+    }
+
+    function addAudioBlock(block) {
+      asrSamples = concatFloat(asrSamples, block);
+      const hop = Math.floor(asrContext.sampleRate * ASR_HOP_SECONDS);
+      const historyLength = Math.floor(asrContext.sampleRate * ASR_OVERLAP_SECONDS);
+      while (asrSamples.length >= hop) {
+        const fresh = asrSamples.slice(0, hop);
+        asrSamples = asrSamples.slice(hop);
+        const window = concatFloat(asrHistory, fresh);
+        queueAsrWindow(window);
+        asrHistory = window.slice(Math.max(0, window.length - historyLength));
+      }
+    }
+
+    function flushAsrTail() {
+      if (!asrContext || !asrSamples.length) return;
+      const minimum = Math.floor(asrContext.sampleRate);
+      if (asrSamples.length >= minimum) queueAsrWindow(concatFloat(asrHistory, asrSamples));
+      asrSamples = new Float32Array(0);
+      asrHistory = new Float32Array(0);
+    }
+
+    async function releaseCapture(flushTail) {
+      if (flushTail) flushAsrTail();
+      if (asrProcessor) {
+        asrProcessor.onaudioprocess = null;
+        try { asrProcessor.disconnect(); } catch (_) {}
+        asrProcessor = null;
+      }
+      if (asrAnalyser) {
+        try { asrAnalyser.disconnect(); } catch (_) {}
+        asrAnalyser = null;
+      }
+      if (asrGain) {
+        try { asrGain.disconnect(); } catch (_) {}
+        asrGain = null;
+      }
+      if (asrStream) {
+        for (const track of asrStream.getTracks()) track.stop();
+        asrStream = null;
+      }
+      if (asrContext) {
+        const context = asrContext;
+        asrContext = null;
+        try { await context.close(); } catch (_) {}
+      }
+      $('micLevel').style.width = '0';
+    }
+
+    async function startCapture() {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('이 브라우저에서는 마이크를 사용할 수 없습니다. HTTPS 주소인지 확인해 주세요.');
+      try {
+        asrStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('이 브라우저에서는 오디오 처리를 사용할 수 없습니다.');
+        asrContext = new AudioContextClass();
+        await asrContext.resume();
+        const source = asrContext.createMediaStreamSource(asrStream);
+        asrAnalyser = asrContext.createAnalyser();
+        asrAnalyser.fftSize = 512;
+        source.connect(asrAnalyser);
+        asrProcessor = asrContext.createScriptProcessor(4096, 1, 1);
+        asrGain = asrContext.createGain();
+        asrGain.gain.value = 0;
+        asrProcessor.onaudioprocess = event => {
+          if (meetingState !== 'running' || !asrContext) return;
+          const channel = event.inputBuffer.getChannelData(0);
+          let energy = 0;
+          for (let i = 0; i < channel.length; i += 4) energy += channel[i] * channel[i];
+          const rms = Math.sqrt(energy / Math.max(1, Math.ceil(channel.length / 4)));
+          $('micLevel').style.width = `${Math.min(100, Math.round(rms * 360))}%`;
+          addAudioBlock(new Float32Array(channel));
+        };
+        source.connect(asrProcessor);
+        asrProcessor.connect(asrGain);
+        asrGain.connect(asrContext.destination);
+        asrSamples = new Float32Array(0);
+        asrHistory = new Float32Array(0);
+        $('micStatus').textContent = '마이크 연결됨 · 음성은 기기 안에서 처리됩니다.';
+      } catch (error) {
+        await releaseCapture(false);
+        throw error;
+      }
+    }
+
+    $('start').addEventListener('click', async () => {
+      if (!asrReady || meetingState !== 'idle') return;
+      sessionGeneration++;
+      lastAsrText = '';
+      lastAcceptedAt = 0;
+      skippedWindows = 0;
+      asrQueue = [];
+      meetingState = 'running';
+      updateControls();
+      setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
+      try {
+        await startCapture();
+        setAsrStatus('음성 수집 중… 6초 분석 구간을 약 2초 겹쳐 4초마다 처리합니다.');
+      } catch (error) {
+        meetingState = 'idle';
+        updateControls();
+        setStatus('회의 시작 전 · 마이크 연결 실패');
+        $('micStatus').textContent = error.message || '마이크 연결에 실패했습니다.';
+      }
+    });
+
+    $('pause').addEventListener('click', async () => {
+      if (meetingState === 'running') {
+        meetingState = 'paused';
+        updateControls();
+        await releaseCapture(true);
+        setStatus('일시정지 · 마이크 연결 해제됨');
+        $('micStatus').textContent = '일시정지 중에는 마이크를 끕니다. 다시 시작하면 마이크 권한을 재사용합니다.';
+        processAsrQueue();
+      } else if (meetingState === 'paused') {
+        meetingState = 'running';
+        updateControls();
+        try {
+          await startCapture();
+          setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
+          setAsrStatus('음성 수집을 다시 시작했습니다.');
+        } catch (error) {
+          meetingState = 'paused';
+          updateControls();
+          setStatus('일시정지 · 마이크 연결 실패');
+          $('micStatus').textContent = error.message || '마이크 연결에 실패했습니다.';
+        }
+      }
+    });
+
+    $('end').addEventListener('click', async () => {
+      if (meetingState !== 'running' && meetingState !== 'paused') return;
+      meetingState = 'ended';
+      updateControls();
+      await releaseCapture(true);
+      setStatus('회의 종료 · 자막은 이 화면에만 유지됩니다');
+      $('micStatus').textContent = '마이크가 꺼졌습니다. 파일 저장을 선택한 경우에만 회의 기록을 내보냅니다.';
+      processAsrQueue();
+    });
+
+    function makeExport() {
+      if ($('fileFormat').value === 'csv') {
+        const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+        const header = '\uFEFF시간,영어 원문,한국어 번역';
+        const body = rows.map(row => [row.time, row.en, ''].map(quote).join(',')).join('\n');
+        return { ext: 'csv', type: 'text/csv;charset=utf-8', content: `${header}\n${body}` };
+      }
+      const content = rows.map((row, index) => `[${index + 1}] ${row.time}\nEN: ${row.en}\nKO: (번역 기능 준비 중)`).join('\n\n');
+      return { ext: 'txt', type: 'text/plain;charset=utf-8', content };
+    }
+
+    function openSaveDialog() {
+      if (!rows.length) {
+        alert('저장할 회의 기록이 없습니다.');
+        return;
+      }
+      const date = new Date();
+      $('fileName').value = `meeting-${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+      $('saveLocationNote').textContent = typeof window.showSaveFilePicker === 'function'
+        ? '저장하기를 누르면 파일 이름과 저장 위치를 선택할 수 있습니다.'
+        : '저장 후 브라우저의 공유 메뉴나 다운로드 목록에서 저장 위치를 선택해 주세요.';
+      $('saveDialog').classList.add('open');
+      $('fileName').focus();
+    }
+
+    function downloadFile(name, content, type) {
+      const url = URL.createObjectURL(new Blob([content], { type }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    $('saveFile').addEventListener('click', openSaveDialog);
+    $('cancelSave').addEventListener('click', () => $('saveDialog').classList.remove('open'));
+    $('saveDialog').addEventListener('click', event => {
+      if (event.target === $('saveDialog')) $('saveDialog').classList.remove('open');
+    });
+    $('confirmSave').addEventListener('click', async () => {
+      const baseName = $('fileName').value.trim().replace(/[\\/:*?"<>|]/g, '-');
+      if (!baseName) {
+        alert('파일명을 입력해 주세요.');
+        return;
+      }
+      const output = makeExport();
+      const fileName = `${baseName}.${output.ext}`;
+      const blob = new Blob([output.content], { type: output.type });
+      try {
+        if (typeof window.showSaveFilePicker === 'function') {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [{ description: `${output.ext.toUpperCase()} 파일`, accept: { [output.type.split(';')[0]]: [`.${output.ext}`] } }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          setStatus('파일 저장 완료');
+        } else if (navigator.canShare && navigator.share && typeof File !== 'undefined') {
+          const file = new File([blob], fileName, { type: output.type });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: '회의 기록 저장' });
+            setStatus('공유 메뉴에서 저장 위치를 선택해 주세요');
+          } else {
+            downloadFile(fileName, output.content, output.type);
+            setStatus('파일 다운로드 완료');
+          }
+        } else {
+          downloadFile(fileName, output.content, output.type);
+          setStatus('파일 다운로드 완료');
+        }
+        $('saveDialog').classList.remove('open');
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setStatus('저장에 실패했습니다');
+          alert('파일 저장 중 문제가 발생했습니다. 다시 시도해 주세요.');
+        }
+      }
+    });
+
+    $('clear').addEventListener('click', async () => {
+      const message = meetingState === 'paused'
+        ? '현재 자막과 대기 중인 음성 분석을 지울까요?'
+        : '현재 화면의 회의 자막을 지울까요?';
+      if (!confirm(message)) return;
+      meetingState = 'idle';
+      await releaseCapture(false);
+      sessionGeneration++;
+      asrQueue = [];
+      rows = [];
+      lastAsrText = '';
+      lastAcceptedAt = 0;
+      skippedWindows = 0;
+      render();
+      updateControls();
+      setStatus('초기화 완료 · 이전 자막은 자동 저장되지 않았습니다');
+      $('micStatus').textContent = '마이크가 꺼졌습니다.';
+      setAsrStatus(asrReady ? '모델 준비 완료.' : '모델을 먼저 불러와 주세요.');
+    });
+
+    function isWideLayout() { return window.matchMedia('(min-width: 900px)').matches; }
+    function saveSplitPreference() {
+      try { localStorage.setItem(SPLIT_KEY, String(splitRatio)); } catch (_) {}
+    }
+    function applySplit() {
+      const wide = isWideLayout();
+      if (wide) {
+        $('panes').style.gridTemplateColumns = `minmax(0, ${splitRatio}fr) 14px minmax(0, ${1 - splitRatio}fr)`;
+        $('panes').style.gridTemplateRows = 'minmax(0, 1fr)';
+      } else {
+        $('panes').style.gridTemplateColumns = 'minmax(0, 1fr)';
+        $('panes').style.gridTemplateRows = `minmax(0, ${splitRatio}fr) 14px minmax(0, ${1 - splitRatio}fr)`;
+      }
+      $('splitter').setAttribute('aria-orientation', wide ? 'vertical' : 'horizontal');
+      $('splitter').setAttribute('aria-valuenow', String(Math.round(splitRatio * 100)));
+      $('splitter').setAttribute('aria-valuetext', `영어 ${Math.round(splitRatio * 100)}%, 한국어 ${100 - Math.round(splitRatio * 100)}%`);
+    }
+    function setSplitFromPointer(event) {
+      const rect = $('panes').getBoundingClientRect();
+      const wide = isWideLayout();
+      const usable = wide ? rect.width - 34 : rect.height - 34;
+      const position = wide ? event.clientX - rect.left - 10 : event.clientY - rect.top - 10;
+      splitRatio = Math.max(0.25, Math.min(0.75, position / Math.max(1, usable)));
+      applySplit();
+      saveSplitPreference();
+    }
+    $('splitter').addEventListener('pointerdown', event => {
+      splitDragging = true;
+      $('splitter').setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    $('splitter').addEventListener('pointermove', event => {
+      if (splitDragging) setSplitFromPointer(event);
+    });
+    $('splitter').addEventListener('pointerup', () => { splitDragging = false; });
+    $('splitter').addEventListener('pointercancel', () => { splitDragging = false; });
+    $('splitter').addEventListener('keydown', event => {
+      const wide = isWideLayout();
+      const step = event.shiftKey ? 0.05 : 0.02;
+      let change = 0;
+      if (wide && event.key === 'ArrowLeft') change = -step;
+      if (wide && event.key === 'ArrowRight') change = step;
+      if (!wide && event.key === 'ArrowUp') change = -step;
+      if (!wide && event.key === 'ArrowDown') change = step;
+      if (change) {
+        event.preventDefault();
+        splitRatio = Math.max(0.25, Math.min(0.75, splitRatio + change));
+        applySplit();
+        saveSplitPreference();
+      }
+    });
+    try {
+      const savedRatio = Number(localStorage.getItem(SPLIT_KEY));
+      if (savedRatio >= 0.25 && savedRatio <= 0.75) splitRatio = savedRatio;
+    } catch (_) {}
+    window.addEventListener('resize', applySplit);
+    applySplit();
+
+    $('focusBtn').addEventListener('click', () => {
+      const enabled = !document.body.classList.contains('focus-mode');
+      document.body.classList.toggle('focus-mode', enabled);
+      $('focusExit').hidden = !enabled;
+    });
+    $('focusExit').addEventListener('click', () => {
+      document.body.classList.remove('focus-mode');
+      $('focusExit').hidden = true;
+    });
+
+    let legacySessionRemoved = false;
+    try {
+      if (localStorage.getItem(LEGACY_SESSION_KEY) !== null) {
+        localStorage.removeItem(LEGACY_SESSION_KEY);
+        legacySessionRemoved = true;
+      }
+    } catch (_) {}
+
+    render();
+    updateControls();
+    $('clock').textContent = now();
+    window.setInterval(() => { $('clock').textContent = now(); }, 1000);
+    if (legacySessionRemoved) {
+      setStatus('이전 자동 저장 자막을 이 브라우저에서 삭제했습니다');
+    }
+
+    window.addEventListener('pagehide', () => {
+      if (asrProcessor) asrProcessor.onaudioprocess = null;
+      if (asrStream) for (const track of asrStream.getTracks()) track.stop();
+      if (asrContext) asrContext.close().catch(() => {});
+      if (asrWorker) asrWorker.terminate();
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
+    });
+  </script>
+</body>
+</html>

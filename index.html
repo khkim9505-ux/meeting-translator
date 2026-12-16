@@ -251,14 +251,13 @@
     <div class="controls model-controls">
       <label class="model-picker" for="modelSelect">음성인식 모델
         <select id="modelSelect">
-          <option value="Xenova/whisper-tiny.en">Tiny · 가장 가벼움 / 빠른 비교용</option>
-          <option value="Xenova/whisper-base.en">Base · 중간 크기</option>
-          <option value="Xenova/whisper-small.en">Small · 가장 무거움 / 정확도 비교용</option>
+          <option value="Xenova/whisper-tiny.en">Tiny · 빠른 처리</option>
+          <option value="Xenova/whisper-base.en" selected>Base · 기본 추천</option>
         </select>
       </label>
       <button id="loadAsr" class="primary" type="button">① 선택한 모델 불러오기</button>
     </div>
-    <div class="hint" id="asrStatus" aria-live="polite">Tiny / Base / Small 중 모델을 선택한 뒤 불러오세요. 처음 실행 시 코드와 모델 파일을 인터넷에서 다운로드합니다. 음성은 이 브라우저 안에서 인식하며 앱에서 회의 음성을 서버로 전송하지 않습니다.</div>
+    <div class="hint" id="asrStatus" aria-live="polite">Tiny / Base 중 모델을 선택한 뒤 불러오세요. 처음 실행 시 코드와 모델 파일을 인터넷에서 다운로드합니다. 음성은 이 브라우저 안에서 인식하며 앱에서 회의 음성을 서버로 전송하지 않습니다.</div>
     <div class="meter" aria-label="마이크 입력 레벨"><div id="micLevel"></div></div>
     <div class="hint" id="micStatus" aria-live="polite">모델을 준비한 뒤 회의 시작을 누르면 마이크 권한을 요청합니다.</div>
     <div class="controls">
@@ -291,6 +290,8 @@
     const ASR_HOP_SECONDS = 4;
     const ASR_OVERLAP_SECONDS = 2;
     const MAX_QUEUED_WINDOWS = 6; // 대기 중인 분석 구간 상한(처리 중인 1개는 별도)
+    const VAD_FRAME_SECONDS = 0.02; // 20ms 단위 에너지 기반 음성 활동 감지
+    const VAD_MIN_SPEECH_RATIO = 0.08; // 분석 구간 중 최소 음성 프레임 비율
 
     let rows = [];
     let meetingState = 'idle';
@@ -300,6 +301,9 @@
     let asrWorker = null;
     let workerUrl = null;
     let asrReady = false;
+    let asrLoading = false;
+    let loadedModelId = '';
+    let vadNoiseFloor = 0.003;
     let asrBusy = false;
     let asrQueue = [];
     let asrStream = null;
@@ -363,8 +367,10 @@
     }
 
     function updateControls() {
-      $('loadAsr').disabled = Boolean(asrWorker) || asrReady;
-      $('modelSelect').disabled = Boolean(asrWorker) || asrReady;
+      const modelLocked = asrLoading || meetingState === 'running' || meetingState === 'starting' || meetingState === 'paused' || captureTransition;
+      $('loadAsr').disabled = modelLocked;
+      $('loadAsr').textContent = asrReady ? '선택 모델로 전환 / 다시 불러오기' : '① 선택한 모델 불러오기';
+      $('modelSelect').disabled = modelLocked;
       $('start').disabled = !asrReady || meetingState !== 'idle' || captureTransition;
       $('pause').disabled = captureTransition || (meetingState !== 'running' && meetingState !== 'paused');
       $('pause').textContent = meetingState === 'paused' ? '다시 시작' : '일시정지';
@@ -411,19 +417,27 @@
       if (asrWorker) asrWorker.terminate();
       asrWorker = null;
       asrReady = false;
+      asrLoading = false;
+      loadedModelId = '';
       asrBusy = false;
       asrQueue = [];
       if (workerUrl) URL.revokeObjectURL(workerUrl);
       workerUrl = null;
       $('loadAsr').textContent = '① 선택한 모델 불러오기';
-      $('modelSelect').disabled = false;
       updateControls();
     }
 
     $('loadAsr').addEventListener('click', () => {
-      if (asrWorker || asrReady) return;
-      $('loadAsr').disabled = true;
+      if (asrLoading || meetingState !== 'idle' && meetingState !== 'ended') return;
       const selectedModel = $('modelSelect').value;
+      if (asrReady && loadedModelId === selectedModel) {
+        setAsrStatus('선택한 모델이 이미 준비되어 있습니다.');
+        return;
+      }
+      if (asrWorker) disposeWorker();
+      asrLoading = true;
+      $('loadAsr').disabled = true;
+      $('modelSelect').disabled = true;
       const selectedName = selectedModel.split('/').pop().replace('whisper-', '').replace('.en', '').toUpperCase();
       $('loadAsr').textContent = `${selectedName} 불러오는 중…`;
       setAsrStatus(`Whisper ${selectedName} 실행 코드와 모델을 불러오는 중입니다…`);
@@ -451,6 +465,9 @@
             }
           } else if (message.type === 'ready') {
             asrReady = true;
+            asrLoading = false;
+            loadedModelId = selectedModel;
+            try { localStorage.setItem('meeting-translator-model', selectedModel); } catch (_) {}
             $('loadAsr').textContent = `${selectedName} 준비 완료`;
             setAsrStatus(`Whisper ${selectedName} English 준비 완료. 회의 시작을 누르면 마이크를 연결합니다.`);
             updateControls();
@@ -583,15 +600,38 @@
       return clean.split(/\s+/).slice(overlap).join(' ').trim();
     }
 
+    function detectSpeechActivity(samples, sampleRate) {
+      // 20ms 프레임 RMS와 적응형 소음 바닥값을 사용하는 경량 VAD 게이트입니다.
+      // 음성 구간 자체를 자르지는 않고, 무음/저소음 분석 창이 Whisper 대기열에 들어가는 것을 줄입니다.
+      const frameSize = Math.max(1, Math.floor(sampleRate * VAD_FRAME_SECONDS));
+      let speechFrames = 0;
+      let totalFrames = 0;
+      let maxRms = 0;
+      const baseThreshold = 0.008;
+      for (let start = 0; start < samples.length; start += frameSize) {
+        const end = Math.min(samples.length, start + frameSize);
+        let sum = 0;
+        for (let i = start; i < end; i++) sum += samples[i] * samples[i];
+        const rms = Math.sqrt(sum / Math.max(1, end - start));
+        totalFrames++;
+        if (rms > maxRms) maxRms = rms;
+        const threshold = Math.max(baseThreshold, vadNoiseFloor * 2.5);
+        if (rms >= threshold) {
+          speechFrames++;
+        } else {
+          // 낮은 에너지 프레임만 소음 기준값에 천천히 반영해 발화 중 기준값 상승을 방지합니다.
+          vadNoiseFloor = Math.max(0.001, Math.min(0.02, vadNoiseFloor * 0.98 + rms * 0.02));
+        }
+      }
+      const ratio = speechFrames / Math.max(1, totalFrames);
+      const active = ratio >= VAD_MIN_SPEECH_RATIO && maxRms >= Math.max(0.012, vadNoiseFloor * 3);
+      return { active, ratio, maxRms, noiseFloor: vadNoiseFloor };
+    }
+
     function queueAsrWindow(samples) {
       if (!samples.length || !asrContext) return;
-      let energy = 0;
-      let count = 0;
-      for (let i = 0; i < samples.length; i += 4) {
-        energy += samples[i] * samples[i];
-        count++;
-      }
-      if (Math.sqrt(energy / Math.max(1, count)) < 0.006) return;
+      const vad = detectSpeechActivity(samples, asrContext.sampleRate);
+      if (!vad.active) return;
       const audio = resampleTo16k(samples, asrContext.sampleRate);
       if (asrQueue.length >= MAX_QUEUED_WINDOWS) {
         // 이미 대기 중인 구간은 시간순으로 보존하고, 새로 도착한 구간을 건너뜁니다.
@@ -878,7 +918,7 @@
         const started = await startCapture(attemptToken);
         if (!started) return;
         setStatus('회의 진행 중 · 음성은 브라우저 안에서 처리');
-        setAsrStatus('음성 수집 중… 6초 분석 구간을 약 2초 겹쳐 4초마다 처리합니다.');
+        setAsrStatus('음성 수집 중… 20ms 단위 음성 활동 감지로 무음 구간을 걸러내며, 6초 분석 창을 약 2초 겹쳐 4초마다 처리합니다.');
       } catch (error) {
         if (attemptToken !== captureAttempt) return;
         meetingState = 'idle';
@@ -1046,7 +1086,7 @@
       updateControls();
       setStatus('초기화 완료 · 이전 자막은 자동 저장되지 않았습니다');
       $('micStatus').textContent = '마이크가 꺼졌습니다.';
-      setAsrStatus(asrReady ? '모델 준비 완료.' : '모델을 먼저 불러와 주세요.');
+      setAsrStatus(asrReady ? '모델 준비 완료 · 20ms 단위 음성 활동 감지 사용.' : '모델을 먼저 불러와 주세요.');
     });
 
     function isWideLayout() { return window.matchMedia('(min-width: 900px)').matches; }
@@ -1123,6 +1163,11 @@
         localStorage.removeItem(LEGACY_SESSION_KEY);
         legacySessionRemoved = true;
       }
+    } catch (_) {}
+
+    try {
+      const savedModel = localStorage.getItem('meeting-translator-model');
+      if (savedModel === 'Xenova/whisper-tiny.en' || savedModel === 'Xenova/whisper-base.en') $('modelSelect').value = savedModel;
     } catch (_) {}
 
     render();

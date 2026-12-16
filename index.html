@@ -25,12 +25,12 @@ footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px
 </style>
 </head>
 <body>
-<header><div><h1>Meeting Translator</h1><div class="status" id="status">시작 전 · 화면 시제품</div></div><div class="status" id="clock">--:--</div></header>
+<header><div><h1>Meeting Translator</h1><div class="status" id="status">시작 전 · 마이크 테스트 버전</div></div><div class="status" id="clock">--:--</div></header>
 <main>
 <section class="pane en"><div class="pane-title"><span>ENGLISH · 원문</span><span>화자별 문장 누적</span></div><div class="entries" id="english"><div class="placeholder">영어 원문이 여기에 누적됩니다.</div></div></section>
 <section class="pane ko"><div class="pane-title"><span>KOREAN · 번역</span><span>화자별 문장 대응</span></div><div class="entries" id="korean"><div class="placeholder">한국어 번역이 여기에 누적됩니다.</div></div></section>
 </main>
-<footer><div class="controls"><button class="primary" id="start">회의 시작</button><button id="pause" disabled>일시정지</button><button class="danger" id="end" disabled>회의 종료</button></div><div class="controls" style="margin-top:8px"><button class="primary" id="saveFile">파일 저장</button><button id="clear">화면 초기화</button></div><div class="hint"><span style="color:#ffdc8a">🟨 문맥 보정됨</span> 표시는 회의 종료 후에도 유지되며, 내보낸 파일에도 수정 이력이 포함됩니다.<br>현재는 화면·저장 시제품이며 실제 음성인식, 화자 자동분리, AI 문맥 보정 엔진은 아직 연결 전입니다.</div></footer>
+<footer><div class="controls"><button id="micTest">마이크 테스트</button><button id="stopMic" disabled>마이크 끄기</button></div><div class="hint" id="micStatus" style="margin:7px 0 9px">마이크 권한과 입력 상태를 먼저 확인하세요. 이 테스트는 음성을 녹음하거나 인터넷으로 보내지 않습니다.</div><div style="height:7px;background:#26364d;border-radius:99px;overflow:hidden;margin:0 2px 10px"><div id="micLevel" style="height:100%;width:0;background:#86e1b0;transition:width .08s"></div></div><div class="controls"><button class="primary" id="start">회의 시작</button><button id="pause" disabled>일시정지</button><button class="danger" id="end" disabled>회의 종료</button></div><div class="controls" style="margin-top:8px"><button class="primary" id="saveFile">파일 저장</button><button id="clear">화면 초기화</button></div><div class="hint"><span style="color:#ffdc8a">🟨 문맥 보정됨</span> 표시는 회의 종료 후에도 유지되며, 내보낸 파일에도 수정 이력이 포함됩니다.<br>현재 버전은 마이크 권한·입력 테스트 단계입니다. 실제 음성인식, 번역, 화자 자동분리, AI 문맥 보정 엔진은 아직 연결 전입니다.</div></footer>
 <div class="modal-backdrop" id="saveDialog" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
   <div class="save-modal">
     <h2 id="saveTitle">회의 기록 저장</h2>
@@ -42,7 +42,7 @@ footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px
 </div>
 
 <script>
-const $=id=>document.getElementById(id);let rows=[],startedAt=null,timer=null,active=false;
+const $=id=>document.getElementById(id);let rows=[],startedAt=null,timer=null,active=false,micStream=null,audioContext=null,analyser=null,micFrame=null;
 function now(){return new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}function stamp(){return new Date().toISOString()}
 function speakerLabel(id){return id||'speaker-1';}
 function render(){for(const [id,key] of [['english','en'],['korean','ko']]){const box=$(id);box.innerHTML='';if(!rows.length){box.innerHTML=`<div class="placeholder">${key==='en'?'영어 원문이':'한국어 번역이'} 여기에 누적됩니다.</div>`;continue;}rows.forEach(r=>{const d=document.createElement('div');d.className='entry'+(r.contextRevised?' revised':'');const sp=speakerLabel(r.speaker);const num=sp.replace('speaker-','');d.innerHTML=`<div class="entry-head"><span class="speaker-chip ${sp}">화자 ${num}</span><span class="time">${r.time}</span>${r.contextRevised?'<span class="revision-badge">문맥 보정됨</span>':''}</div><div class="sentence"></div>${r.contextRevised&&key==='ko'?'<div class="revision-note">앞뒤 문맥을 반영해 번역이 자동으로 수정되었습니다.</div>':''}`;d.querySelector('.sentence').textContent=r[key]||'번역 대기 중';box.appendChild(d)});box.scrollTop=box.scrollHeight;}}
@@ -81,6 +81,23 @@ download(name,out.content,out.type);$('status').textContent='다운로드 완료
 $('clear').onclick=()=>{if(confirm('현재 화면과 이 기기에 저장된 시제품 기록을 삭제할까요?')){rows=[];startedAt=null;localStorage.removeItem('meeting-translator-session');render();$('status').textContent='초기화 완료';}};
 try{const saved=JSON.parse(localStorage.getItem('meeting-translator-session')||'null');if(saved){rows=saved.rows||[];startedAt=saved.startedAt||null;render();$('status').textContent='이전 시제품 기록 복구됨';}}catch(e){}
 // Demo helper: double-tap the title to add sample text and preview the accumulating layout.
+
+// Local microphone permission/level test only. No audio is recorded or transmitted.
+$('micTest').onclick=async()=>{
+  try{
+    if(!navigator.mediaDevices?.getUserMedia){$('micStatus').textContent='이 브라우저에서 마이크 기능을 사용할 수 없습니다. HTTPS 주소로 접속했는지 확인해 주세요.';return;}
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    const AC=window.AudioContext||window.webkitAudioContext;
+    audioContext=new AC();await audioContext.resume();
+    const source=audioContext.createMediaStreamSource(micStream);analyser=audioContext.createAnalyser();analyser.fftSize=512;source.connect(analyser);
+    const data=new Uint8Array(analyser.fftSize);
+    const draw=()=>{if(!analyser)return;analyser.getByteTimeDomainData(data);let sum=0;for(let i=0;i<data.length;i++){const v=(data[i]-128)/128;sum+=v*v;}const rms=Math.sqrt(sum/data.length);$('micLevel').style.width=Math.min(100,Math.round(rms*360))+'%';micFrame=requestAnimationFrame(draw);};draw();
+    $('micStatus').textContent='마이크 연결됨 · 말해 보세요. 초록 막대가 움직이면 입력이 정상입니다. 음성은 녹음·전송되지 않습니다.';
+    $('micTest').disabled=true;$('stopMic').disabled=false;
+  }catch(e){$('micStatus').textContent='마이크 접근 실패: '+(e.name==='NotAllowedError'?'브라우저 설정에서 마이크 권한을 허용해 주세요.':e.message);}
+};
+$('stopMic').onclick=()=>{if(micFrame)cancelAnimationFrame(micFrame);micFrame=null;if(micStream)micStream.getTracks().forEach(t=>t.stop());micStream=null;if(audioContext){audioContext.close();audioContext=null;}analyser=null;$('micLevel').style.width='0';$('micStatus').textContent='마이크가 꺼졌습니다.';$('micTest').disabled=false;$('stopMic').disabled=true;};
+
 $('clock').textContent=now();let demoSpeaker=0;$('clock').ondblclick=()=>{demoSpeaker=demoSpeaker%3+1;const samples=[{en:'We need to review the RF performance before the next test.',ko:'다음 테스트 전에 RF 성능을 검토해야 합니다.'},{en:'I agree. We should also check the impedance matching.',ko:'동의합니다. 임피던스 매칭도 확인해야 합니다.'},{en:'Please share the updated measurement results tomorrow.',ko:'내일 업데이트된 측정 결과를 공유해 주세요.'}];const sample=samples[demoSpeaker-1];rows.push({time:now(),speaker:'speaker-'+demoSpeaker,...sample});render();persist();};
 </script>
 </body></html>
